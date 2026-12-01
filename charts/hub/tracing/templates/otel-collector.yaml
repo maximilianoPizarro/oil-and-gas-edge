@@ -1,0 +1,109 @@
+{{- if .Values.collector.enabled }}
+# Istio cannot push straight into a multi-tenant Tempo. In openshift mode the
+# operator removes the plain tempo-<name> Service and fronts the instance with
+# tempo-<name>-gateway, which authenticates every write with a bearer token
+# and routes by tenant. The Istio OpenTelemetry extension provider sends
+# neither a token nor a tenant header, so this collector sits in between:
+# Istio speaks plain OTLP to it, and it speaks authenticated OTLP to Tempo.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Values.collector.serviceAccount }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/name: tracing
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+---
+# The Tempo gateway authorises writes against a virtual resource named after
+# the tenant. Without this the collector authenticates and is then refused,
+# which surfaces only as export errors in the collector log.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: oilgas-tempo-tenant-write
+  labels:
+    app.kubernetes.io/name: tracing
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+rules:
+  - apiGroups: [tempo.grafana.com]
+    resources: [{{ .Values.tempo.multitenancy.tenantName | quote }}]
+    resourceNames: [traces]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: oilgas-tempo-tenant-write
+  labels:
+    app.kubernetes.io/name: tracing
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: oilgas-tempo-tenant-write
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.collector.serviceAccount }}
+    namespace: {{ .Values.namespace }}
+---
+apiVersion: opentelemetry.io/v1beta1
+kind: OpenTelemetryCollector
+metadata:
+  name: {{ .Values.collector.name }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/name: tracing
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  mode: deployment
+  serviceAccount: {{ .Values.collector.serviceAccount }}
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  config:
+    extensions:
+      bearertokenauth:
+        # The collector's own projected token. The gateway checks it with a
+        # TokenReview and then applies the ClusterRole above.
+        filename: /var/run/secrets/kubernetes.io/serviceaccount/token
+    receivers:
+      otlp:
+        protocols:
+          grpc:
+            endpoint: 0.0.0.0:4317
+          http:
+            endpoint: 0.0.0.0:4318
+    processors:
+      batch: {}
+    exporters:
+      otlp/tempo:
+        endpoint: {{ printf "tempo-%s-gateway.%s.svc.cluster.local:8090" .Values.tempo.name .Values.namespace | quote }}
+        tls:
+          insecure: false
+          # Service serving certificate, not a public CA.
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/service-ca.crt
+        auth:
+          authenticator: bearertokenauth
+        headers:
+          X-Scope-OrgID: {{ .Values.tempo.multitenancy.tenantName | quote }}
+    service:
+      extensions: [bearertokenauth]
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [batch]
+          exporters: [otlp/tempo]
+{{- end }}

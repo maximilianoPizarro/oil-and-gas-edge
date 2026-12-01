@@ -24,6 +24,17 @@ istio:
   name: default
   namespace: istio-system
   providerName: otel-tracing
+  # Where the extension provider sends spans. The collector, not Tempo:
+  # a multi-tenant Tempo only accepts authenticated, tenant-tagged writes
+  # and the Istio provider sends neither.
+  tracingService: oilgas-otel-collector.tempo.svc.cluster.local
+  tracingPort: 4317
+
+# Sits between Istio and a multi-tenant Tempo. See otel-collector.yaml.
+collector:
+  enabled: true
+  name: oilgas-otel
+  serviceAccount: oilgas-otel-collector
 
 kiali:
   name: kiali

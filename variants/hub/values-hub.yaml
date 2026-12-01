@@ -64,6 +64,15 @@ clusterGroup:
       source: redhat-operators
       sourceNamespace: openshift-marketplace
       installPlanApproval: Automatic
+    # Istio cannot write into a multi-tenant Tempo on its own, so the tracing
+    # chart puts a collector in between. This operator owns that collector.
+    opentelemetry-product:
+      name: opentelemetry-product
+      namespace: openshift-operators
+      channel: stable
+      source: redhat-operators
+      sourceNamespace: openshift-marketplace
+      installPlanApproval: Automatic
     # Owns the console Observe plugins. Without it the Traces page the Tempo
     # instance feeds is simply absent from the console, with nothing in the
     # Tempo or mesh status hinting that a UI plugin is what is missing.

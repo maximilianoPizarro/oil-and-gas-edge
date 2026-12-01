@@ -41,6 +41,44 @@ subjects:
   - kind: ServiceAccount
     name: {{ .Values.monitoring.kialiServiceAccount }}
     namespace: {{ .Values.kiali.namespace }}
+{{- if .Values.tempo.multitenancy.enabled }}
+---
+# Reads through the Tempo gateway are authorised against a virtual resource
+# named after the tenant. Without this Kiali authenticates and is refused,
+# and its trace panels come back empty with no error in the Kiali UI.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: oilgas-tempo-tenant-read
+  labels:
+    app.kubernetes.io/name: tracing
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+rules:
+  - apiGroups: [tempo.grafana.com]
+    resources: [{{ .Values.tempo.multitenancy.tenantName | quote }}]
+    resourceNames: [traces]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: oilgas-tempo-tenant-read
+  labels:
+    app.kubernetes.io/name: tracing
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: oilgas-tempo-tenant-read
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.monitoring.kialiServiceAccount }}
+    namespace: {{ .Values.kiali.namespace }}
+{{- end }}
 ---
 # Istio publishes control plane metrics on the istiod monitoring port, and
 # data plane metrics on each proxy. Neither is scraped unless something asks

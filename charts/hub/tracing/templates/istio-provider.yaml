@@ -72,7 +72,7 @@ spec:
                 -X PATCH \
                 -H "Authorization: Bearer ${token}" \
                 -H "Content-Type: application/merge-patch+json" \
-                "https://kubernetes.default.svc/apis/sailoperator.io/v1/namespaces/{{ .Values.istio.namespace }}/istios/{{ .Values.istio.name }}" \
-                -d '{"spec":{"values":{"meshConfig":{"extensionProviders":[{"name":"{{ .Values.istio.providerName }}","opentelemetry":{"service":"{{ .Values.tempo.service }}","port":{{ .Values.tempo.otlpPort }}}}]}}}}'
-              echo "[oilgas] Istio provider {{ .Values.istio.providerName }} -> {{ .Values.tempo.service }}:{{ .Values.tempo.otlpPort }}"
+                "https://kubernetes.default.svc/apis/sailoperator.io/v1/istios/{{ .Values.istio.name }}" \
+                -d '{"spec":{"values":{"meshConfig":{"extensionProviders":[{"name":"{{ .Values.istio.providerName }}","opentelemetry":{"service":"{{ .Values.istio.tracingService }}","port":{{ .Values.istio.tracingPort }}}}]}}}}'
+              echo "[oilgas] Istio provider {{ .Values.istio.providerName }} -> {{ .Values.istio.tracingService }}:{{ .Values.istio.tracingPort }}"
 {{- end }}

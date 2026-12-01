@@ -33,15 +33,49 @@ if printf '%s\n' "$off" | grep -q 'istio-waypoint'; then
   echo "meshEnrollment.enabled=false must render no waypoint" >&2
   exit 1
 fi
+
+# The Istio CR is cluster scoped. A namespaced path 404s, the extension
+# provider is never registered, and both Telemetry CRs then reference a
+# provider the mesh does not have - with no error anywhere but the hook log.
+printf '%s\n' "$plug" | grep -q 'apis/sailoperator.io/v1/istios/default'
+if printf '%s\n' "$plug" | grep -q 'sailoperator.io/v1/namespaces'; then
+  echo "the Istio CR is cluster scoped; the patch path must not be namespaced" >&2
+  exit 1
+fi
+
+# With multitenancy the plain tempo-<name> Service no longer exists, so
+# nothing may still point at it.
+if printf '%s\n' "$plug" | grep -qE 'tempo-oilgas\.tempo\.svc'; then
+  echo "multi-tenant Tempo has no plain tempo-<name> Service" >&2
+  exit 1
+fi
+# Istio writes to the collector; only the collector writes to Tempo.
+printf '%s\n' "$plug" | grep -q 'oilgas-otel-collector.tempo.svc.cluster.local'
+printf '%s\n' "$plug" | grep -q 'kind: OpenTelemetryCollector'
+printf '%s\n' "$plug" | grep -q 'authenticator: bearertokenauth'
+printf '%s\n' "$plug" | grep -q 'tempo-oilgas-gateway.tempo.svc.cluster.local:8090'
+printf '%s\n' "$plug" | grep -q 'X-Scope-OrgID: "oilgas"'
+# Both ends need tenant RBAC or they authenticate and are then refused.
+printf '%s\n' "$plug" | grep -q 'oilgas-tempo-tenant-write'
+printf '%s\n' "$plug" | grep -q 'oilgas-tempo-tenant-read'
+# Kiali must query the gateway's tenant path, not the service that is gone.
+printf '%s\n' "$plug" | grep -q 'tempo-oilgas-gateway.tempo.svc.cluster.local:8080/api/traces/v1/oilgas'
 out=$(helm template tracing "$root/charts/hub/tracing")
 printf '%s\n' "$out" | grep -q 'kind: TempoMonolithic'
 printf '%s\n' "$out" | grep -q 'name: oilgas'
 printf '%s\n' "$out" | grep -q 'backend: memory'
 printf '%s\n' "$out" | grep -q 'kind: Kiali'
 printf '%s\n' "$out" | grep -q 'provider: tempo'
-printf '%s\n' "$out" | grep -q 'tempo-oilgas.tempo.svc.cluster.local:3200'
 printf '%s\n' "$out" | grep -q 'otel-tracing'
-printf '%s\n' "$out" | grep -q 'tempo-oilgas.tempo.svc.cluster.local'
+# Non-multi-tenant still talks to the instance Service directly.
+plain=$(helm template tracing "$root/charts/hub/tracing" --set tempo.multitenancy.enabled=false)
+printf '%s\n' "$plain" | grep -q 'tempo-oilgas.tempo.svc.cluster.local:3200'
+if printf '%s\n' "$plain" | grep -q 'api/traces/v1'; then
+  echo "without multitenancy Kiali must not use a tenant path" >&2
+  exit 1
+fi
 grep -q 'path: charts/hub/tracing' "$root/variants/hub/values-hub.yaml"
 grep -q 'name: tempo-product' "$root/variants/hub/values-hub.yaml"
+# The collector needs its operator.
+grep -q 'name: opentelemetry-product' "$root/variants/hub/values-hub.yaml"
 echo "render-tracing: ok"

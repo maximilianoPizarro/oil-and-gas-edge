@@ -30,6 +30,16 @@ spec:
     tracing:
       enabled: true
       provider: tempo
+      {{- if .Values.tempo.multitenancy.enabled }}
+      # A multi-tenant Tempo has no plain tempo-<name> Service: the operator
+      # replaces it with a gateway that authenticates reads and scopes them
+      # by tenant in the path. Querying the old name just times out.
+      internal_url: {{ printf "http://tempo-%s-gateway.%s.svc.cluster.local:8080/api/traces/v1/%s" .Values.tempo.name .Values.namespace .Values.tempo.multitenancy.tenantName | quote }}
+      auth:
+        type: bearer
+        use_kiali_token: true
+      {{- else }}
       internal_url: http://{{ .Values.tempo.service }}:{{ .Values.tempo.queryPort }}
+      {{- end }}
       use_grpc: false
 {{- end }}
