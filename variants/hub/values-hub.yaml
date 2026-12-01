@@ -366,8 +366,11 @@ clusterGroup:
       # first, the Secret ends up holding the second, and the backend then
       # fails every connection with "password authentication failed for
       # user postgres" while the pod still passes its liveness probe.
-      # Pin it. To take this out of play, point postgresql.auth at an
-      # existing Secret instead.
+      # Pin it. Note that this only stops auto-sync from rewriting the
+      # Secret: an explicit `argocd app sync` re-renders and applies it
+      # anyway, and the Hub then cannot reach its own database until the
+      # volume is recreated. To take this out of play for good, point
+      # postgresql.auth at an existing Secret you control.
       ignoreDifferences:
         - group: ""
           kind: Secret
