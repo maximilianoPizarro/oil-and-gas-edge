@@ -39,6 +39,8 @@ The control room registers all three simulators. Each edge gateway registers onl
 
 Keycloak only opens the public door. The Ignition console that lists Gateway Network connections still asks for its own user `admin` (Secret `control-room-gateway-admin-password`). This pattern does not federate the realm into Ignition.
 
+A realm import is create-only. Keycloak logs `Realm 'oilgas' already exists. Import skipped` and stops, so once the realm exists, later edits to `oilgas-identity` — a client attribute, a redirect URI, a new client, a user — change nothing, while the import Job still reports Complete and Argo CD still reports the application Synced and Healthy. On a cluster that already has the realm, delete it in Keycloak and let the operator import it again, or apply that one change with `kcadm`.
+
 Developer Hub is the architecture view: the catalog graph for how the parts relate, and the Topology plugin for what is running behind each one. It is a second client of the same realm `oilgas`, so the operator signs in with the same Keycloak account as the HMI. The `oilgas-identity` chart owns that client secret and writes the same value into the realm import and into the Hub's namespace, so the two ends cannot drift apart. The OpenShift console application menu carries a link to each entry point, with the product mark embedded in the `ConsoleLink` rather than fetched over the network.
 
 Ansible Automation Platform is not installed. The extension case is a leak indicator on `oilgas.devices.pipeline-segment`: an Event-Driven Ansible rulebook would run a job on the `pipeline-segment` VM, re-run the guest bootstrap, and disable that device through the in-cluster Ignition API. GitOps keeps owning the hub.
