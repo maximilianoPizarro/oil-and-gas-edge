@@ -2,6 +2,7 @@
 {{- $place := splitList " " (include "oilgas-identity.placement" . | trim) }}
 {{- $kcNs := index $place 0 }}
 {{- $hub := .Values.realm.developerHub }}
+{{- $user := .Values.realm.operatorUser }}
 # A KeycloakRealmImport only ever creates. Keycloak logs "Realm already
 # exists. Import skipped" and stops, so on any cluster whose realm predates
 # a change to this chart, that change never lands: the Job reports Complete,
@@ -73,6 +74,17 @@ spec:
               value: {{ .Values.realm.name | quote }}
             - name: HMI_CLIENT
               value: {{ .Values.realm.clientID | quote }}
+            {{- if $user.enabled }}
+            - name: OP_USER
+              value: {{ $user.username | quote }}
+            - name: OP_EMAIL
+              value: {{ $user.email | quote }}
+            - name: OP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $user.secretName }}
+                  key: password
+            {{- end }}
             - name: ADMIN_USER
               valueFrom:
                 secretKeyRef:
@@ -130,6 +142,23 @@ spec:
               else
                 echo "[oilgas] ${HMI_CLIENT} not found, nothing to clear"
               fi
+
+              {{- if $user.enabled }}
+              # The Secret is rendered fresh and written by Argo CD, while
+              # the realm import that was supposed to set the same password
+              # skipped because the realm already existed. Without this the
+              # Secret holds a password Keycloak has never seen, and the
+              # one credential an operator is told to use does not work.
+              have_user=$("$K" get users -r "$REALM" -q "username=${OP_USER}" --fields username || true)
+              if printf '%s' "$have_user" | grep -q "${OP_USER}"; then
+                echo "[oilgas] user ${OP_USER} present"
+              else
+                "$K" create users -r "$REALM"                   -s "username=${OP_USER}" -s "email=${OP_EMAIL}"                   -s enabled=true -s emailVerified=true
+                echo "[oilgas] user ${OP_USER} created"
+              fi
+              "$K" set-password -r "$REALM" --username "${OP_USER}"                 --new-password "${OP_PASSWORD}"
+              echo "[oilgas] ${OP_USER}: password matches the Secret"
+              {{- end }}
 
               {{- if $hub.enabled }}
               HUB=$(cid "$HUB_CLIENT")
