@@ -18,6 +18,12 @@ kiali:
   name: kiali
   namespace: istio-system
 
+# Console Observe pages, served by the Cluster Observability Operator.
+consolePlugins:
+  # Observe > Traces. Needs the cluster-observability-operator subscription
+  # in values-hub.yaml; the UIPlugin CRD comes with it.
+  distributedTracing: true
+
 # Kiali's graph needs a metrics store. The Service Mesh operator ships no
 # Prometheus, so this points Kiali at the cluster's own monitoring stack and
 # makes that stack scrape Istio.

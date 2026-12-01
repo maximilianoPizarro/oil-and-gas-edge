@@ -8,6 +8,11 @@ clusterGroup:
     oilgas-edge: {}
     tempo: {}
     developer-hub: {}
+    # Cluster Observability Operator. It only supports AllNamespaces, which
+    # is an OperatorGroup with no targetNamespaces at all, so the empty list
+    # here is deliberate rather than an omission.
+    openshift-cluster-observability-operator:
+      targetNamespaces: []
     # Hashicorp Vault and the External Secrets controller namespace.
     # Neither runs an OLM operator, so neither needs an OperatorGroup.
     vault:
@@ -55,6 +60,16 @@ clusterGroup:
     tempo-product:
       name: tempo-product
       namespace: openshift-operators
+      channel: stable
+      source: redhat-operators
+      sourceNamespace: openshift-marketplace
+      installPlanApproval: Automatic
+    # Owns the console Observe plugins. Without it the Traces page the Tempo
+    # instance feeds is simply absent from the console, with nothing in the
+    # Tempo or mesh status hinting that a UI plugin is what is missing.
+    cluster-observability-operator:
+      name: cluster-observability-operator
+      namespace: openshift-cluster-observability-operator
       channel: stable
       source: redhat-operators
       sourceNamespace: openshift-marketplace

@@ -10,7 +10,7 @@ metadata:
     app.kubernetes.io/name: developer-hub
     app.kubernetes.io/part-of: oil-and-gas-edge
   annotations:
-    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-wave: "-2"
 data:
   # One multi-document file. Relations between these entities are what the
   # catalog graph draws; the kubernetes-id annotations are what the Topology

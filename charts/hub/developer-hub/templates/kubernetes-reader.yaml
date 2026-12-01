@@ -11,7 +11,7 @@ metadata:
     app.kubernetes.io/name: developer-hub
     app.kubernetes.io/part-of: oil-and-gas-edge
   annotations:
-    argocd.argoproj.io/sync-wave: "0"
+    argocd.argoproj.io/sync-wave: "-2"
 ---
 # A bound token. The Kubernetes plugin sends it as a bearer token from
 # app-config, so it has to outlive any single pod.
@@ -25,7 +25,7 @@ metadata:
     app.kubernetes.io/part-of: oil-and-gas-edge
   annotations:
     kubernetes.io/service-account.name: {{ .Values.kubernetes.serviceAccount }}
-    argocd.argoproj.io/sync-wave: "0"
+    argocd.argoproj.io/sync-wave: "-2"
 type: kubernetes.io/service-account-token
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -36,7 +36,7 @@ metadata:
     app.kubernetes.io/name: developer-hub
     app.kubernetes.io/part-of: oil-and-gas-edge
   annotations:
-    argocd.argoproj.io/sync-wave: "0"
+    argocd.argoproj.io/sync-wave: "-2"
 rules:
   - apiGroups: [""]
     resources: [pods, services, configmaps, limitranges, resourcequotas]
@@ -76,7 +76,7 @@ metadata:
     app.kubernetes.io/name: developer-hub
     app.kubernetes.io/part-of: oil-and-gas-edge
   annotations:
-    argocd.argoproj.io/sync-wave: "0"
+    argocd.argoproj.io/sync-wave: "-2"
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole

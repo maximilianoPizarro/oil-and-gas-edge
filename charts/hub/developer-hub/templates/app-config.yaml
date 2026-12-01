@@ -10,7 +10,7 @@ metadata:
     app.kubernetes.io/name: developer-hub
     app.kubernetes.io/part-of: oil-and-gas-edge
   annotations:
-    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-wave: "-2"
 data:
   app-config.oilgas.yaml: |
     auth:
