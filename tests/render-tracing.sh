@@ -53,7 +53,9 @@ fi
 printf '%s\n' "$plug" | grep -q 'oilgas-otel-collector.tempo.svc.cluster.local'
 printf '%s\n' "$plug" | grep -q 'kind: OpenTelemetryCollector'
 printf '%s\n' "$plug" | grep -q 'authenticator: bearertokenauth'
-printf '%s\n' "$plug" | grep -q 'tempo-oilgas-gateway.tempo.svc.cluster.local:8090'
+# 4317, not 8090: a TempoMonolithic gateway never opens 8090, and the wrong
+# port shows up only as an export timeout in the collector log.
+printf '%s\n' "$plug" | grep -q 'tempo-oilgas-gateway.tempo.svc.cluster.local:4317'
 printf '%s\n' "$plug" | grep -q 'X-Scope-OrgID: "oilgas"'
 # Both ends need tenant RBAC or they authenticate and are then refused.
 printf '%s\n' "$plug" | grep -q 'oilgas-tempo-tenant-write'

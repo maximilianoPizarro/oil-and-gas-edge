@@ -90,7 +90,10 @@ spec:
       batch: {}
     exporters:
       otlp/tempo:
-        endpoint: {{ printf "tempo-%s-gateway.%s.svc.cluster.local:8090" .Values.tempo.name .Values.namespace | quote }}
+        # Port otlp-grpc on the gateway Service. A TempoStack gateway uses
+        # 8090 for this; a TempoMonolithic one does not open that port at
+        # all, and the export just times out rather than being refused.
+        endpoint: {{ printf "tempo-%s-gateway.%s.svc.cluster.local:%d" .Values.tempo.name .Values.namespace (int .Values.collector.tempoGatewayOtlpPort) | quote }}
         tls:
           insecure: false
           # Service serving certificate, not a public CA.

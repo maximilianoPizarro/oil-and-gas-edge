@@ -16,6 +16,13 @@ if helm template oilgas-identity "$root/charts/hub/oilgas-identity" \
   exit 1
 fi
 printf '%s\n' "$out" | grep -q 'username: operator'
+# Declaring pkce.code.challenge.method makes Keycloak demand PKCE, which
+# the Connectivity Link OIDCPolicy does not send. The login then loops with
+# "Missing parameter: code_challenge_method".
+if printf '%s\n' "$out" | grep -qE '^[[:space:]]*pkce\.code\.challenge\.method:'; then
+  echo "the OIDCPolicy sends no code_challenge; do not require PKCE" >&2
+  exit 1
+fi
 printf '%s\n' "$out" | grep -q 'kind: Secret'
 printf '%s\n' "$out" | grep -q 'name: oilgas-operator'
 # The password stays in the cluster objects, not in git.

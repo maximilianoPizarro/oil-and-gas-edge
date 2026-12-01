@@ -114,8 +114,12 @@ spec:
           - https://{{ .Values.realm.host }}/auth/callback
         webOrigins:
           - https://{{ .Values.realm.host }}
-        attributes:
-          pkce.code.challenge.method: S256
+        # No pkce.code.challenge.method here. Setting it makes Keycloak
+        # require PKCE from this client, and the Connectivity Link
+        # OIDCPolicy builds its authorization request without a
+        # code_challenge. Keycloak then rejects every attempt with
+        # "Missing parameter: code_challenge_method" and the browser loops
+        # between the gateway and the login page.
         defaultClientScopes:
           - profile
           - email

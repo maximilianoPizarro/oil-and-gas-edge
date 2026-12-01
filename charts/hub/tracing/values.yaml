@@ -35,6 +35,10 @@ collector:
   enabled: true
   name: oilgas-otel
   serviceAccount: oilgas-otel-collector
+  # Port otlp-grpc on tempo-<name>-gateway. A TempoStack gateway publishes
+  # this on 8090; a TempoMonolithic one uses 4317 and never opens 8090, so
+  # the wrong value shows up only as an export timeout in the collector log.
+  tempoGatewayOtlpPort: 4317
 
 kiali:
   name: kiali
