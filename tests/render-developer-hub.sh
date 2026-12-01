@@ -37,6 +37,17 @@ printf '%s\n' "$out" | grep -q 'name: K8S_SA_TOKEN'
 printf '%s\n' "$out" | grep -q 'plural: virtualmachines'
 printf '%s\n' "$out" | grep -q 'kind: ClusterRole'
 
+# The upstream chart names its own ConfigMap <release>-app-config. Reusing
+# any <release>-* name here silently replaces one of its objects: the pod
+# then mounts a ConfigMap missing the key the subPath asks for, which lands
+# as a directory, and the backend exits with EISDIR before logging anything
+# about configuration.
+printf '%s\n' "$out" | grep -q 'name: oilgas-hub-app-config'
+printf '%s\n' "$out" | grep -q 'name: oilgas-hub-catalog'
+# Exactly one object may carry the upstream name. Two means this chart took
+# it as well, and the later one wins on apply.
+test "$(printf '%s\n' "$out" | grep -c '^  name: developer-hub-app-config$')" -eq 1
+
 # The assistant sidecar expects a model endpoint this pattern does not ship.
 if printf '%s\n' "$out" | grep -q 'name: lightspeed-core'; then
   echo "intelligent assistant sidecar must stay off" >&2

@@ -75,7 +75,7 @@ rhdh:
 
   extraAppConfig:
     - filename: app-config.oilgas.yaml
-      configMapRef: developer-hub-app-config
+      configMapRef: oilgas-hub-app-config
 
   extraEnv:
     - name: KEYCLOAK_CLIENT_SECRET
@@ -93,7 +93,7 @@ rhdh:
   extraVolumes:
     - name: oilgas-catalog
       configMap:
-        name: developer-hub-catalog
+        name: oilgas-hub-catalog
   extraVolumeMounts:
     - name: oilgas-catalog
       mountPath: /opt/app-root/src/catalog
