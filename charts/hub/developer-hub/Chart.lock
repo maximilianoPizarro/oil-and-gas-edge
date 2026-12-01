@@ -1,0 +1,6 @@
+dependencies:
+- name: redhat-developer-hub
+  repository: https://charts.openshift.io/
+  version: 2.1.0
+digest: sha256:c892af4124f9b46cd79793b066906c38010f870825d23facfbb75d65a645b9a4
+generated: "2026-12-01T17:44:48.8419726-03:00"

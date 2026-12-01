@@ -18,6 +18,11 @@ upstream files listed below, placed unmodified except where noted.
 | External Secrets | `assets/eso-logo-large.png` in [external-secrets/external-secrets](https://github.com/external-secrets/external-secrets) |
 | Grafana | `public/img/grafana_icon.svg` in [grafana/grafana](https://github.com/grafana/grafana) |
 | Ignition | `Logo-Ignition-Check.svg`, the `icon` declared by the `ignition` chart this pattern depends on |
+| Red Hat Developer Hub | `packages/app/public/favicon-96x96.png` in [redhat-developer/rhdh](https://github.com/redhat-developer/rhdh) |
+
+The console application menu in `charts/hub/console-links` reuses the marks above from
+`charts/hub/console-links/files`, embedded in each `ConsoleLink` as a data URI so the menu renders
+without outbound network access.
 
 `device-edge.svg` is the upstream file with the duplicated `width`/`height` attributes on the root
 element removed. As shipped, those duplicates make the file invalid XML and no browser will render it.

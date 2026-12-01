@@ -1,0 +1,174 @@
+{{- if .Values.monitoring.enabled }}
+{{- if .Values.monitoring.enableUserWorkload }}
+# Kiali's graph reads Istio metrics out of the cluster monitoring stack, and
+# that stack does not scrape anything outside the openshift-* namespaces
+# until user workload monitoring is switched on. On a cluster where this
+# ConfigMap is already managed by something else, set
+# monitoring.enableUserWorkload to false and turn the flag on there instead.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cluster-monitoring-config
+  namespace: openshift-monitoring
+  labels:
+    app.kubernetes.io/name: tracing
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+data:
+  config.yaml: |
+    enableUserWorkload: true
+---
+{{- end }}
+# Reading metrics through the Thanos querier is a cluster-scoped query, so
+# the Kiali service account needs the view role for it. Without this Kiali
+# authenticates and then gets an empty result set, which looks the same as
+# having no metrics at all.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: oilgas-kiali-monitoring-view
+  labels:
+    app.kubernetes.io/name: tracing
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-monitoring-view
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.monitoring.kialiServiceAccount }}
+    namespace: {{ .Values.kiali.namespace }}
+---
+# Istio publishes control plane metrics on the istiod monitoring port, and
+# data plane metrics on each proxy. Neither is scraped unless something asks
+# for it, so both monitors below are what actually fills the graph.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: istiod-monitor
+  namespace: {{ .Values.istio.namespace }}
+  labels:
+    app.kubernetes.io/name: tracing
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  targetLabels:
+    - app
+  selector:
+    matchLabels:
+      istio: pilot
+  endpoints:
+    - port: http-monitoring
+      interval: 30s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: istio-proxies-monitor
+  namespace: {{ .Values.istio.namespace }}
+  labels:
+    app.kubernetes.io/name: tracing
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  selector:
+    matchExpressions:
+      - key: istio-prometheus-ignore
+        operator: DoesNotExist
+  podMetricsEndpoints:
+    - path: /stats/prometheus
+      interval: 30s
+      relabelings:
+        - action: keep
+          sourceLabels:
+            - __meta_kubernetes_pod_container_name
+          regex: "istio-proxy"
+        - action: keep
+          sourceLabels:
+            - __meta_kubernetes_pod_annotationpresent_prometheus_io_scrape
+        - action: replace
+          regex: (\d+);(([A-Fa-f0-9]{1,4}::?){1,7}[A-Fa-f0-9]{1,4})
+          replacement: '[$2]:$1'
+          sourceLabels:
+            - __meta_kubernetes_pod_annotation_prometheus_io_port
+            - __meta_kubernetes_pod_ip
+          targetLabel: __address__
+        - action: replace
+          regex: (\d+);((([0-9]+?)(\.)){3}[0-9]+)
+          replacement: $2:$1
+          sourceLabels:
+            - __meta_kubernetes_pod_annotation_prometheus_io_port
+            - __meta_kubernetes_pod_ip
+          targetLabel: __address__
+        - action: labeldrop
+          regex: "__meta_kubernetes_pod_label_(.+)"
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          action: replace
+          targetLabel: namespace
+        - sourceLabels:
+            - __meta_kubernetes_pod_name
+          action: replace
+          targetLabel: pod_name
+{{- range .Values.monitoring.meshNamespaces }}
+---
+# The same proxy scrape inside each application namespace. A PodMonitor only
+# selects pods in its own namespace, so istio-system alone leaves the
+# workload side of every edge in the graph empty.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: istio-proxies-monitor
+  namespace: {{ . }}
+  labels:
+    app.kubernetes.io/name: tracing
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  selector:
+    matchExpressions:
+      - key: istio-prometheus-ignore
+        operator: DoesNotExist
+  podMetricsEndpoints:
+    - path: /stats/prometheus
+      interval: 30s
+      relabelings:
+        - action: keep
+          sourceLabels:
+            - __meta_kubernetes_pod_container_name
+          regex: "istio-proxy"
+        - action: keep
+          sourceLabels:
+            - __meta_kubernetes_pod_annotationpresent_prometheus_io_scrape
+        - action: replace
+          regex: (\d+);(([A-Fa-f0-9]{1,4}::?){1,7}[A-Fa-f0-9]{1,4})
+          replacement: '[$2]:$1'
+          sourceLabels:
+            - __meta_kubernetes_pod_annotation_prometheus_io_port
+            - __meta_kubernetes_pod_ip
+          targetLabel: __address__
+        - action: replace
+          regex: (\d+);((([0-9]+?)(\.)){3}[0-9]+)
+          replacement: $2:$1
+          sourceLabels:
+            - __meta_kubernetes_pod_annotation_prometheus_io_port
+            - __meta_kubernetes_pod_ip
+          targetLabel: __address__
+        - action: labeldrop
+          regex: "__meta_kubernetes_pod_label_(.+)"
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          action: replace
+          targetLabel: namespace
+        - sourceLabels:
+            - __meta_kubernetes_pod_name
+          action: replace
+          targetLabel: pod_name
+{{- end }}
+{{- end }}

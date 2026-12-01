@@ -1,0 +1,6 @@
+apiVersion: v2
+name: console-links
+description: Application menu links in the OpenShift console for the oil and gas architecture
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

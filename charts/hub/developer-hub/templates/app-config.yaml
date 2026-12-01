@@ -1,0 +1,71 @@
+{{- if not .Values.keycloak.issuerURL }}
+{{- fail "keycloak.issuerURL is empty. Set it to https://<keycloak route host>/realms/oilgas, the same value as the gateway's oidc.issuerURL." }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: developer-hub-app-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: developer-hub
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+data:
+  app-config.oilgas.yaml: |
+    auth:
+      environment: production
+      providers:
+        oidc:
+          production:
+            metadataUrl: {{ printf "%s/.well-known/openid-configuration" .Values.keycloak.issuerURL | quote }}
+            clientId: {{ .Values.keycloak.clientID | quote }}
+            clientSecret: ${KEYCLOAK_CLIENT_SECRET}
+            prompt: auto
+            signIn:
+              resolvers:
+                # Matches the realm user against the catalog User entity this
+                # chart ships. Without a matching entity the browser returns
+                # from Keycloak and the sign-in then fails.
+                - resolver: emailMatchingUserEntityProfileEmail
+                - resolver: preferredUsernameMatchingUserEntityName
+    signInPage: oidc
+    catalog:
+      # Static file location, so the architecture graph is populated on the
+      # first start without the Hub needing to reach a git forge.
+      locations:
+        - type: file
+          target: /opt/app-root/src/catalog/oil-and-gas-edge.yaml
+          rules:
+            - allow:
+                - Domain
+                - System
+                - Component
+                - Resource
+                - API
+                - Group
+                - User
+    {{- if .Values.kubernetes.enabled }}
+    kubernetes:
+      serviceLocatorMethod:
+        type: multiTenant
+      clusterLocatorMethods:
+        - type: config
+          clusters:
+            - name: {{ .Values.kubernetes.clusterName | quote }}
+              url: https://kubernetes.default.svc
+              authProvider: serviceAccount
+              serviceAccountToken: ${K8S_SA_TOKEN}
+              skipTLSVerify: false
+              caFile: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+              # Field sites are VirtualMachines, which the plugin does not
+              # read unless it is told the resource exists.
+              customResources:
+                - group: kubevirt.io
+                  apiVersion: v1
+                  plural: virtualmachines
+    {{- end }}
+    permission:
+      # Every authenticated realm user sees the whole architecture. There is
+      # nothing to write from the Hub in this pattern.
+      enabled: false

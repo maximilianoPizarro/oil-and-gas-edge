@@ -4,11 +4,30 @@ namespaces:
   - oilgas
 
 grafana:
-  # Grafana CR from the Field Content observability chart.
-  namespace: openshift-cluster-observability-operator
+  # Namespace that holds the Grafana instance and this pattern's dashboard.
+  # The Field Content template installs the Grafana operator but no Grafana
+  # CR, and it has no openshift-cluster-observability-operator namespace, so
+  # the pattern owns both the instance and the dashboard here.
+  namespace: oilgas
   name: oil-and-gas-edge
   instanceSelector:
     dashboards: grafana-observability
+
+  instance:
+    # Set false on a cluster that already runs a Grafana carrying the
+    # instanceSelector label above; the dashboard then attaches to that one.
+    enabled: true
+    name: oilgas-grafana
+    host: grafana.apps.cluster.example.com
+    serviceAccount: oilgas-grafana-thanos
+    adminUser: admin
+    thanosURL: https://thanos-querier.openshift-monitoring.svc.cluster.local:9091
+    anonymous:
+      # Read-only viewing without a login. The dashboard shows mesh and
+      # Kafka signals only, and the operator console link points straight at
+      # it. Set false to require the Grafana admin login.
+      enabled: true
+      role: Viewer
 
 tracing:
   enabled: true

@@ -25,3 +25,17 @@ realm:
     # oilgas-identity ignoreDifferences in values-hub.yaml pins it. Set an
     # explicit value here to make the render fully deterministic.
     password: ""
+
+  # Confidential client for Red Hat Developer Hub. This chart owns the
+  # secret: it writes the same string into the realm import and into a
+  # Secret in the Hub's namespace, so the two ends of the OIDC handshake
+  # cannot drift apart.
+  developerHub:
+    enabled: true
+    clientID: developer-hub
+    # Public hostname of the Hub, without scheme. Used for the redirect URI.
+    host: developer-hub.apps.cluster.example.com
+    secretName: developer-hub-oidc
+    secretNamespace: developer-hub
+    # Leave empty to generate one. See the note on operatorUser.password.
+    clientSecret: ""

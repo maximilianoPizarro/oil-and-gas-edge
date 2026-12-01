@@ -24,7 +24,9 @@ Ignition control room -- Gateway Network --> MicroShift Ignition Edge (3 sites)
 leak-indicator on Kafka --> (not installed) Ansible Automation Platform job on that field VM
 Programmable Device Simulators --> Kafka topics oilgas.devices.<site>
 Service Mesh -- OpenTelemetry --> Grafana dashboard oil-and-gas-edge
+Istio proxies --> user workload monitoring --> Kiali graph + Grafana
 device CA --> Vault --> External Secrets --> field VM cloud-init
+Developer Hub -- catalog graph + Topology --> every component above
 ```
 
 | Site | Role | Simulator tags |
@@ -36,6 +38,8 @@ device CA --> Vault --> External Secrets --> field VM cloud-init
 The control room registers all three simulators. Each edge gateway registers only its own, with the same name. The kiosk VM (`hmi-kiosk`, 2 vCPU / 4 GiB) is the operator's Firefox. It does not run Ignition and it does not join the Gateway Network.
 
 Keycloak only opens the public door. The Ignition console that lists Gateway Network connections still asks for its own user `admin` (Secret `control-room-gateway-admin-password`). This pattern does not federate the realm into Ignition.
+
+Developer Hub is the architecture view: the catalog graph for how the parts relate, and the Topology plugin for what is running behind each one. It is a second client of the same realm `oilgas`, so the operator signs in with the same Keycloak account as the HMI. The `oilgas-identity` chart owns that client secret and writes the same value into the realm import and into the Hub's namespace, so the two ends cannot drift apart. The OpenShift console application menu carries a link to each entry point, with the product mark embedded in the `ConsoleLink` rather than fetched over the network.
 
 Ansible Automation Platform is not installed. The extension case is a leak indicator on `oilgas.devices.pipeline-segment`: an Event-Driven Ansible rulebook would run a job on the `pipeline-segment` VM, re-run the guest bootstrap, and disable that device through the in-cluster Ignition API. GitOps keeps owning the hub.
 
@@ -57,7 +61,9 @@ charts/hub/device-events/          # publisher for device events
 charts/hub/telemetry/              # Istio Telemetry + Grafana dashboard
 charts/hub/kafka-console/          # Streams console for the oilgas cluster
 charts/hub/mesh-console/           # OpenShift Service Mesh console plugin
-charts/hub/tracing/                # TempoMonolithic, Kiali, mesh trace provider
+charts/hub/tracing/                # TempoMonolithic, Kiali, mesh trace provider, Istio scrape
+charts/hub/developer-hub/          # Red Hat Developer Hub 2, architecture catalog, Keycloak login
+charts/hub/console-links/          # OpenShift console application menu entries
 charts/hub/device-edge/            # field VMs, MicroShift cloud-init, kiosk
 values-secret.yaml.template
 docs/index.html                    # documentation site, English

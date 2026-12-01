@@ -26,8 +26,30 @@ fi
 off=$(helm template oilgas-identity "$root/charts/hub/oilgas-identity" \
   --set realm.host=ignition.apps.example.com \
   --set realm.operatorUser.enabled=false)
-if printf '%s\n' "$off" | grep -q 'kind: Secret'; then
+if printf '%s\n' "$off" | grep -q 'name: oilgas-operator'; then
   echo "disabled operator user still rendered a Secret" >&2
+  exit 1
+fi
+
+# The Developer Hub client secret has to be byte-identical in the realm
+# import and in the Secret the Hub reads, or the OIDC handshake fails after
+# the Keycloak redirect with nothing in either log explaining why.
+hub=$(helm template oilgas-identity "$root/charts/hub/oilgas-identity" \
+  --set realm.host=ignition.apps.example.com \
+  --set realm.developerHub.host=developer-hub.apps.example.com \
+  --set realm.developerHub.clientSecret=s3cr3t-fixture)
+printf '%s\n' "$hub" | grep -q 'name: developer-hub-oidc'
+printf '%s\n' "$hub" | grep -q 'client-secret: "s3cr3t-fixture"'
+printf '%s\n' "$hub" | grep -q 'secret: "s3cr3t-fixture"'
+printf '%s\n' "$hub" | grep -q 'https://developer-hub.apps.example.com/api/auth/oidc/handler/frame'
+# Exactly the two places: the Secret the Hub reads, and the realm client.
+test "$(printf '%s\n' "$hub" | grep -c 's3cr3t-fixture')" -eq 2
+
+noHub=$(helm template oilgas-identity "$root/charts/hub/oilgas-identity" \
+  --set realm.host=ignition.apps.example.com \
+  --set realm.developerHub.enabled=false)
+if printf '%s\n' "$noHub" | grep -q 'developer-hub'; then
+  echo "disabled Developer Hub client still rendered" >&2
   exit 1
 fi
 echo "render-identity: ok"

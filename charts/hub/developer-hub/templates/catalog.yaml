@@ -1,0 +1,300 @@
+{{- $v := .Values }}
+{{- $owner := $v.catalog.owner }}
+{{- $sys := $v.catalog.system }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: developer-hub-catalog
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: developer-hub
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+data:
+  # One multi-document file. Relations between these entities are what the
+  # catalog graph draws; the kubernetes-id annotations are what the Topology
+  # and Kubernetes tabs resolve to live workloads.
+  oil-and-gas-edge.yaml: |
+    apiVersion: backstage.io/v1alpha1
+    kind: Group
+    metadata:
+      name: {{ $v.catalog.group.name }}
+      title: {{ $v.catalog.group.displayName | quote }}
+      description: Control-room operators for the oil and gas pattern
+    spec:
+      type: team
+      children: []
+    ---
+    apiVersion: backstage.io/v1alpha1
+    kind: User
+    metadata:
+      name: {{ $v.catalog.user.name }}
+      description: Realm user imported into Keycloak by the oilgas-identity chart
+    spec:
+      profile:
+        displayName: Field Operator
+        email: {{ $v.catalog.user.email | quote }}
+      memberOf:
+        - {{ $v.catalog.group.name }}
+    ---
+    apiVersion: backstage.io/v1alpha1
+    kind: Domain
+    metadata:
+      name: {{ $v.catalog.domain }}
+      title: Oil and Gas
+      description: Upstream and midstream operations running on OpenShift and Red Hat Device Edge
+    spec:
+      owner: {{ $owner }}
+    ---
+    apiVersion: backstage.io/v1alpha1
+    kind: System
+    metadata:
+      name: {{ $sys }}
+      title: Oil and Gas Edge
+      description: Control-room Ignition Gateway on the hub, field sites on Red Hat Device Edge, events in Kafka, access through Connectivity Link
+      links:
+        - url: {{ $v.links.ignition | quote }}
+          title: Ignition HMI
+        - url: {{ $v.links.grafana | quote }}
+          title: Grafana
+        - url: {{ $v.links.kiali | quote }}
+          title: Service Mesh
+    spec:
+      owner: {{ $owner }}
+      domain: {{ $v.catalog.domain }}
+    ---
+    # ── Control room ────────────────────────────────────────
+    apiVersion: backstage.io/v1alpha1
+    kind: Component
+    metadata:
+      name: control-room
+      title: Control Room Gateway
+      description: Ignition 8.3 Gateway on the hub. Terminates the HMI and accepts Gateway Network connections from every field site.
+      annotations:
+        backstage.io/kubernetes-id: control-room
+        backstage.io/kubernetes-namespace: ignition
+      links:
+        - url: {{ $v.links.ignition | quote }}
+          title: HMI
+      tags:
+        - ignition
+        - scada
+    spec:
+      type: service
+      lifecycle: production
+      owner: {{ $owner }}
+      system: {{ $sys }}
+      providesApis:
+        - ignition-config-api
+        - gateway-network
+      consumesApis:
+        - entsog
+      dependsOn:
+        - resource:default/keycloak-realm
+        - resource:default/oilgas-gateway
+    ---
+    apiVersion: backstage.io/v1alpha1
+    kind: Component
+    metadata:
+      name: device-events
+      title: Device Events Bridge
+      description: Reads site telemetry and publishes it to the Kafka topics that back the dashboards.
+      annotations:
+        backstage.io/kubernetes-id: device-events
+        backstage.io/kubernetes-namespace: oilgas
+      tags:
+        - kafka
+        - telemetry
+    spec:
+      type: service
+      lifecycle: production
+      owner: {{ $owner }}
+      system: {{ $sys }}
+      dependsOn:
+        - resource:default/kafka-cluster
+      consumesApis:
+        - gateway-network
+    ---
+    apiVersion: backstage.io/v1alpha1
+    kind: Component
+    metadata:
+      name: mock-devices
+      title: Mock Device Registration
+      description: Registers the Programmable Device Simulators in the control-room Gateway through the Ignition configuration API.
+      annotations:
+        backstage.io/kubernetes-id: mock-devices
+        backstage.io/kubernetes-namespace: ignition
+      tags:
+        - simulator
+    spec:
+      type: job
+      lifecycle: production
+      owner: {{ $owner }}
+      system: {{ $sys }}
+      consumesApis:
+        - ignition-config-api
+      dependsOn:
+        - component:default/control-room
+    ---
+    # ── Field sites ─────────────────────────────────────────
+    {{- range $v.sites }}
+    apiVersion: backstage.io/v1alpha1
+    kind: Component
+    metadata:
+      name: {{ .name }}
+      title: {{ .title | quote }}
+      description: {{ .description | quote }}
+      annotations:
+        backstage.io/kubernetes-id: {{ .name }}
+        backstage.io/kubernetes-namespace: oilgas-edge
+      tags:
+        - device-edge
+        - microshift
+    spec:
+      type: edge-site
+      lifecycle: production
+      owner: {{ $owner }}
+      system: {{ $sys }}
+      consumesApis:
+        - gateway-network
+      dependsOn:
+        - component:default/control-room
+        - resource:default/device-ca
+    ---
+    {{- end }}
+    # ── Platform resources ──────────────────────────────────
+    apiVersion: backstage.io/v1alpha1
+    kind: Resource
+    metadata:
+      name: kafka-cluster
+      title: Kafka (AMQ Streams)
+      description: Dual-role Kafka cluster holding the site event topics.
+      annotations:
+        backstage.io/kubernetes-id: oilgas
+        backstage.io/kubernetes-namespace: oilgas
+      links:
+        - url: {{ $v.links.kafkaConsole | quote }}
+          title: Streams Console
+    spec:
+      type: message-broker
+      owner: {{ $owner }}
+      system: {{ $sys }}
+    ---
+    apiVersion: backstage.io/v1alpha1
+    kind: Resource
+    metadata:
+      name: oilgas-gateway
+      title: Connectivity Link Gateway
+      description: Gateway API entry point for the HMI, with the TLS certificate and the Keycloak login policy attached.
+      annotations:
+        backstage.io/kubernetes-id: oilgas-gateway
+        backstage.io/kubernetes-namespace: oilgas
+    spec:
+      type: gateway
+      owner: {{ $owner }}
+      system: {{ $sys }}
+      dependsOn:
+        - resource:default/keycloak-realm
+    ---
+    apiVersion: backstage.io/v1alpha1
+    kind: Resource
+    metadata:
+      name: keycloak-realm
+      title: Keycloak Realm oilgas
+      description: Identity for the HMI and for this Developer Hub. Both are clients of the same realm.
+    spec:
+      type: identity-provider
+      owner: {{ $owner }}
+      system: {{ $sys }}
+    ---
+    apiVersion: backstage.io/v1alpha1
+    kind: Resource
+    metadata:
+      name: device-ca
+      title: Device Certificate Authority
+      description: Issues one client certificate per field site. Certificates are kept in Vault and projected back into the site namespace.
+    spec:
+      type: certificate-authority
+      owner: {{ $owner }}
+      system: {{ $sys }}
+    ---
+    apiVersion: backstage.io/v1alpha1
+    kind: Resource
+    metadata:
+      name: observability
+      title: Metrics and Traces
+      description: Istio golden signals in Grafana, mesh graph in Kiali, distributed traces in Tempo.
+      links:
+        - url: {{ $v.links.grafana | quote }}
+          title: Grafana
+        - url: {{ $v.links.kiali | quote }}
+          title: Kiali
+    spec:
+      type: observability
+      owner: {{ $owner }}
+      system: {{ $sys }}
+    ---
+    # ── APIs ────────────────────────────────────────────────
+    apiVersion: backstage.io/v1alpha1
+    kind: API
+    metadata:
+      name: ignition-config-api
+      title: Ignition Configuration API
+      description: Ignition 8.3 resource API used to create the OPC UA device connections.
+    spec:
+      type: openapi
+      lifecycle: production
+      owner: {{ $owner }}
+      system: {{ $sys }}
+      definition: |
+        openapi: 3.0.0
+        info:
+          title: Ignition Configuration API
+          version: "8.3"
+        paths:
+          /data/api/v1/resources/com.inductiveautomation.opcua/devices:
+            post:
+              summary: Create an OPC UA device connection
+              responses:
+                "201":
+                  description: Created
+    ---
+    apiVersion: backstage.io/v1alpha1
+    kind: API
+    metadata:
+      name: gateway-network
+      title: Ignition Gateway Network
+      description: Outgoing connection each field site opens to the control room, carrying tag and alarm traffic.
+    spec:
+      type: grpc
+      lifecycle: production
+      owner: {{ $owner }}
+      system: {{ $sys }}
+      definition: |
+        Gateway Network, TCP 8060, mutual TLS with the per-site certificate
+        issued by the device certificate authority.
+    ---
+    apiVersion: backstage.io/v1alpha1
+    kind: API
+    metadata:
+      name: entsog
+      title: ENTSOG Transparency Platform
+      description: External gas transparency feed reached through the mesh egress.
+    spec:
+      type: openapi
+      lifecycle: production
+      owner: {{ $owner }}
+      system: {{ $sys }}
+      definition: |
+        openapi: 3.0.0
+        info:
+          title: ENTSOG Transparency Platform
+          version: "1.0"
+        paths:
+          /api/v1/operationaldata:
+            get:
+              summary: Operational data
+              responses:
+                "200":
+                  description: OK

@@ -24,6 +24,43 @@ stays. Set realm.operatorUser.password to take this out of play entirely.
 {{- $password = randAlphaNum 24 }}
 {{- end }}
 {{- end }}
+{{- $hub := .Values.realm.developerHub }}
+{{- $hubSecret := "" }}
+{{- if $hub.enabled }}
+{{- if $hub.clientSecret }}
+{{- $hubSecret = $hub.clientSecret }}
+{{- else }}
+{{/*
+Same reuse as the operator password above: always empty under Argo CD, so
+the value is pinned by the oilgas-identity ignoreDifferences in
+values-hub.yaml, on both the Secret and the client entry in the realm.
+*/}}
+{{- /* argocd-lookup-ok: see the note above */}}
+{{- $found := lookup "v1" "Secret" $hub.secretNamespace $hub.secretName }}
+{{- if and $found $found.data (index $found.data "client-secret") }}
+{{- $hubSecret = index $found.data "client-secret" | b64dec }}
+{{- else }}
+{{- $hubSecret = randAlphaNum 32 }}
+{{- end }}
+{{- end }}
+---
+# Lives in the Hub's namespace, not Keycloak's: Developer Hub reads it as the
+# clientSecret for its OIDC provider.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $hub.secretName }}
+  namespace: {{ $hub.secretNamespace }}
+  labels:
+    app.kubernetes.io/name: oilgas-identity
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+type: Opaque
+stringData:
+  client-secret: {{ $hubSecret | quote }}
+---
+{{- end }}
 {{- if $user.enabled }}
 apiVersion: v1
 kind: Secret
@@ -83,6 +120,30 @@ spec:
           - profile
           - email
           - roles
+      {{- if $hub.enabled }}
+      # Developer Hub. Confidential rather than public: the Backstage OIDC
+      # provider authenticates with a client secret, and the redirect URI is
+      # the handler path its auth backend serves.
+      - clientId: {{ $hub.clientID }}
+        name: Developer Hub
+        description: Architecture view of the oil and gas pattern
+        protocol: openid-connect
+        enabled: true
+        publicClient: false
+        secret: {{ $hubSecret | quote }}
+        standardFlowEnabled: true
+        implicitFlowEnabled: false
+        directAccessGrantsEnabled: false
+        serviceAccountsEnabled: false
+        redirectUris:
+          - https://{{ $hub.host }}/api/auth/oidc/handler/frame
+        webOrigins:
+          - https://{{ $hub.host }}
+        defaultClientScopes:
+          - profile
+          - email
+          - roles
+      {{- end }}
     {{- if $user.enabled }}
     users:
       - username: {{ $user.username }}

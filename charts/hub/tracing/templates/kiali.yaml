@@ -13,6 +13,20 @@ metadata:
 spec:
   version: default
   external_services:
+    {{- if .Values.monitoring.enabled }}
+    # Without this block Kiali has no metrics store and the graph only says
+    # "Metrics are disabled". The Service Mesh operator deploys no Prometheus
+    # of its own, so Kiali reads the cluster's own monitoring stack through
+    # the Thanos querier, using the Kiali service account token.
+    prometheus:
+      url: {{ .Values.monitoring.thanosURL | quote }}
+      auth:
+        type: bearer
+        use_kiali_token: true
+        ca_file: /var/run/secrets/kubernetes.io/serviceaccount/service-ca.crt
+      thanos_proxy:
+        enabled: true
+    {{- end }}
     tracing:
       enabled: true
       provider: tempo

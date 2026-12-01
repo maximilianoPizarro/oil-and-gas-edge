@@ -1,0 +1,116 @@
+# Red Hat Developer Hub 2 as the architecture view for this pattern: the
+# catalog graph for how the parts relate, and the Topology plugin for what is
+# actually running. Login is federated to the Keycloak realm the
+# oilgas-identity chart imports.
+
+keycloak:
+  # Issuer URL of the realm, including the /realms/<realm> suffix. Same value
+  # as the gateway's oidc.issuerURL; scripts/preflight.sh checks both against
+  # the live Keycloak Route.
+  issuerURL: ""
+  clientID: developer-hub
+  # Secret projected by the oilgas-identity chart, which writes the same
+  # value into the realm import. One chart owns it so both ends of the OIDC
+  # handshake always carry the same string.
+  clientSecretName: developer-hub-oidc
+  clientSecretKey: client-secret
+
+kubernetes:
+  # Backs the Topology and Kubernetes tabs. The Hub reads with the service
+  # account below, scoped by the ClusterRole in this chart.
+  enabled: true
+  clusterName: oilgas-hub
+  serviceAccount: developer-hub-k8s-reader
+
+catalog:
+  domain: oil-and-gas
+  system: oil-and-gas-edge
+  owner: group:default/oilgas-operators
+  # Must match the realm user the oilgas-identity chart creates, or the OIDC
+  # sign-in resolver finds no catalog user and login fails after the Keycloak
+  # redirect, which reads as a broken login rather than a missing entity.
+  user:
+    name: operator
+    email: operator@oilgas.local
+  group:
+    name: oilgas-operators
+    displayName: Oil and Gas Operators
+
+# Field sites, mirroring device-edge sites so the graph matches the VMs.
+sites:
+  - name: wellpad-north
+    title: Well Pad North
+    description: Upstream well-pad Device Edge site running Ignition Edge on MicroShift
+  - name: compressor-station
+    title: Compressor Station
+    description: Midstream compression station Device Edge site
+  - name: pipeline-segment
+    title: Pipeline Segment
+    description: Pipeline segment Device Edge site
+  - name: hmi-kiosk
+    title: HMI Kiosk
+    description: Firefox kiosk virtual machine that opens the control-room HMI
+
+# Hosts the catalog links point at. values-hub.yaml fills them in.
+links:
+  ignition: https://ignition.apps.cluster.example.com
+  grafana: https://grafana.apps.cluster.example.com
+  kafkaConsole: https://kafka-console.apps.cluster.example.com
+  kiali: https://kiali-istio-system.apps.cluster.example.com
+
+# Values handed to the upstream redhat-developer-hub chart.
+rhdh:
+  enabled: true
+  # Public hostname of the Hub. values-hub.yaml sets it from the cluster
+  # domain, and the realm import uses the same host for the redirect URI.
+  host: developer-hub.apps.cluster.example.com
+  openshift:
+    route:
+      enabled: true
+
+  # On by default upstream. It adds a sidecar that expects a model endpoint,
+  # and this pattern ships none, so the container would sit there failing.
+  intelligentAssistant:
+    enabled: false
+
+  extraAppConfig:
+    - filename: app-config.oilgas.yaml
+      configMapRef: developer-hub-app-config
+
+  extraEnv:
+    - name: KEYCLOAK_CLIENT_SECRET
+      valueFrom:
+        secretKeyRef:
+          name: developer-hub-oidc
+          key: client-secret
+    - name: K8S_SA_TOKEN
+      valueFrom:
+        secretKeyRef:
+          name: developer-hub-k8s-reader-token
+          key: token
+
+  # The catalog file the static location in app-config points at.
+  extraVolumes:
+    - name: oilgas-catalog
+      configMap:
+        name: developer-hub-catalog
+  extraVolumeMounts:
+    - name: oilgas-catalog
+      mountPath: /opt/app-root/src/catalog
+      readOnly: true
+
+  dynamicPlugins:
+    includes:
+      - dynamic-plugins.default.yaml
+    plugins:
+      # Keycloak federated login.
+      - package: oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/backstage-plugin-auth-backend-module-oidc-provider:bs_1.54.9__0.4.20!backstage-plugin-auth-backend-module-oidc-provider
+        enabled: true
+      # Live workloads behind each catalog component.
+      - package: oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/backstage-plugin-kubernetes-backend:bs_1.54.9__0.21.10!backstage-plugin-kubernetes-backend
+        enabled: true
+      - package: oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/backstage-plugin-kubernetes:bs_1.54.9__0.12.22!backstage-plugin-kubernetes
+        enabled: true
+      # Topology view of those workloads.
+      - package: oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/backstage-community-plugin-topology:bs_1.54.9__3.0.7!backstage-community-plugin-topology
+        enabled: true

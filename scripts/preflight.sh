@@ -189,6 +189,19 @@ else
     note "login redirects to a host that does not exist"
     note "set oilgas-gateway oidc.issuerURL to https://${kc_host}/realms/oilgas"
   fi
+
+  # The gateway and Developer Hub each carry their own copy of the issuer.
+  # They are clients of the same realm, so a copy that drifts breaks one
+  # login while the other keeps working, which is hard to read from either.
+  # Count lines, not words: each host still carries the unexpanded
+  # {{ .Values.global.localClusterDomain }} and its spaces at this point.
+  issuers=$(sed -n "s|.*value: 'https://\([^']*\)/realms/[^']*'.*|\1|p" "${values_hub}" | sort -u)
+  if [ "$(printf '%s\n' "${issuers}" | grep -c .)" -gt 1 ]; then
+    red "values-hub.yaml has more than one Keycloak issuer host: $(printf '%s' "${issuers}" | tr '\n' ' ')"
+    note "the gateway and the Developer Hub must point at the same realm"
+  else
+    green "every issuerURL in values-hub.yaml names the same Keycloak host"
+  fi
 fi
 
 # ---------------------------------------------------------------------------

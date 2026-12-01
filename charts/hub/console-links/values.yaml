@@ -1,0 +1,52 @@
+# Entries in the OpenShift console application menu, one per component an
+# operator actually opens. values-hub.yaml fills every href from the cluster
+# domain.
+#
+# Each icon is a product mark shipped in files/, embedded as a data URI
+# rather than fetched over the network, so the menu also renders on a
+# cluster with no outbound access. Sources are in docs/images/ATTRIBUTION.md.
+
+# Name of the section the links are grouped under in the application menu.
+section: Oil and Gas Edge
+
+# A map, not a list. Helm replaces a list outright on --set, so a
+# values-hub.yaml override of links[0].href would drop every other field and
+# every other entry; a map merges key by key.
+links:
+  ignition-hmi:
+    text: Ignition HMI
+    href: https://ignition.apps.cluster.example.com
+    icon: ignition.svg
+    enabled: true
+
+  developer-hub:
+    text: Developer Hub
+    href: https://developer-hub.apps.cluster.example.com
+    icon: developer-hub.png
+    enabled: true
+
+  oilgas-grafana:
+    text: Grafana
+    href: https://grafana.apps.cluster.example.com
+    icon: grafana.svg
+    enabled: true
+
+  kafka-console:
+    text: Streams Console
+    href: https://kafka-console.apps.cluster.example.com
+    icon: amq.svg
+    enabled: true
+
+  oilgas-keycloak:
+    text: Keycloak
+    href: https://sso.apps.cluster.example.com
+    icon: keycloak-operator.png
+    enabled: true
+
+  # The Service Mesh operator names this Route after its namespace rather
+  # than using the cluster domain prefix the others follow.
+  oilgas-kiali:
+    text: Service Mesh
+    href: https://kiali-istio-system.apps.cluster.example.com
+    icon: openshift-service-mesh.svg
+    enabled: true

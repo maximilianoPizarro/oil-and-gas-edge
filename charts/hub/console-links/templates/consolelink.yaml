@@ -1,0 +1,30 @@
+{{- $root := . }}
+{{- range $name, $link := .Values.links }}
+{{- if $link.enabled }}
+{{- $data := $root.Files.Get (printf "files/%s" $link.icon) }}
+{{- if not $data }}
+{{- fail (printf "console-links: %s references files/%s, which is not in the chart" $name $link.icon) }}
+{{- end }}
+{{- $mime := "image/png" }}
+{{- if hasSuffix ".svg" $link.icon }}{{- $mime = "image/svg+xml" }}{{- end }}
+---
+apiVersion: console.openshift.io/v1
+kind: ConsoleLink
+metadata:
+  name: {{ $name }}
+  labels:
+    app.kubernetes.io/name: console-links
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  text: {{ $link.text | quote }}
+  href: {{ $link.href | quote }}
+  location: ApplicationMenu
+  applicationMenu:
+    section: {{ $root.Values.section | quote }}
+    # Embedded rather than linked, so the menu renders without reaching the
+    # internet and without this repository having to host the file.
+    imageURL: {{ printf "data:%s;base64,%s" $mime ($data | b64enc) | quote }}
+{{- end }}
+{{- end }}

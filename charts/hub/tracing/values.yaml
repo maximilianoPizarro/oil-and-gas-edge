@@ -17,3 +17,22 @@ istio:
 kiali:
   name: kiali
   namespace: istio-system
+
+# Kiali's graph needs a metrics store. The Service Mesh operator ships no
+# Prometheus, so this points Kiali at the cluster's own monitoring stack and
+# makes that stack scrape Istio.
+monitoring:
+  enabled: true
+  # Owns openshift-monitoring/cluster-monitoring-config. Set false where
+  # something else already manages that ConfigMap, and enable user workload
+  # monitoring there instead, or Kiali has nothing to read.
+  enableUserWorkload: true
+  # Port 9091 is the cluster-wide Thanos endpoint. Port 9092 is namespace
+  # scoped and needs a namespace parameter Kiali does not send.
+  thanosURL: https://thanos-querier.openshift-monitoring.svc.cluster.local:9091
+  kialiServiceAccount: kiali
+  # Namespaces whose proxies should be scraped, so both ends of every edge
+  # in the graph have data. A PodMonitor only selects its own namespace.
+  meshNamespaces:
+    - ignition
+    - oilgas

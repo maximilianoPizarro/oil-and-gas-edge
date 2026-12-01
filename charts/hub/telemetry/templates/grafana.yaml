@@ -1,0 +1,125 @@
+{{- if .Values.grafana.instance.enabled }}
+# The Field Content template installs the Grafana operator but no Grafana.
+# Without an instance the GrafanaDashboard next to this file has nowhere to
+# land: the operator keeps it Pending, nothing renders, and the application
+# still reports Healthy.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Values.grafana.instance.serviceAccount }}
+  namespace: {{ .Values.grafana.namespace }}
+  labels:
+    app.kubernetes.io/name: telemetry
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+---
+# Querying Thanos is cluster scoped. Without this the datasource connects
+# and returns nothing, which looks the same as a broken dashboard.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: oilgas-grafana-monitoring-view
+  labels:
+    app.kubernetes.io/name: telemetry
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-monitoring-view
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.grafana.instance.serviceAccount }}
+    namespace: {{ .Values.grafana.namespace }}
+---
+# A bound service account token. The datasource sends it as a bearer header,
+# so it has to outlive a single pod.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .Values.grafana.instance.serviceAccount }}-token
+  namespace: {{ .Values.grafana.namespace }}
+  labels:
+    app.kubernetes.io/name: telemetry
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    kubernetes.io/service-account.name: {{ .Values.grafana.instance.serviceAccount }}
+    argocd.argoproj.io/sync-wave: "-1"
+type: kubernetes.io/service-account-token
+---
+apiVersion: grafana.integreatly.org/v1beta1
+kind: Grafana
+metadata:
+  name: {{ .Values.grafana.instance.name }}
+  namespace: {{ .Values.grafana.namespace }}
+  labels:
+    app.kubernetes.io/name: telemetry
+    app.kubernetes.io/part-of: oil-and-gas-edge
+    # The dashboard and datasource select the instance by this label.
+    dashboards: {{ .Values.grafana.instanceSelector.dashboards }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  route:
+    spec:
+      # Set explicitly. Left out, OpenShift generates
+      # <instance>-<namespace>.<domain>, which would not match the host the
+      # console link and the root_url below both use.
+      host: {{ .Values.grafana.instance.host | quote }}
+      tls:
+        termination: edge
+        insecureEdgeTerminationPolicy: Redirect
+  deployment:
+    spec:
+      template:
+        spec:
+          serviceAccountName: {{ .Values.grafana.instance.serviceAccount }}
+  config:
+    server:
+      root_url: {{ printf "https://%s/" .Values.grafana.instance.host | quote }}
+    auth:
+      disable_login_form: "false"
+    auth.anonymous:
+      enabled: {{ .Values.grafana.instance.anonymous.enabled | quote }}
+      org_role: {{ .Values.grafana.instance.anonymous.role | quote }}
+    security:
+      admin_user: {{ .Values.grafana.instance.adminUser | quote }}
+---
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDatasource
+metadata:
+  name: {{ .Values.grafana.instance.name }}-thanos
+  namespace: {{ .Values.grafana.namespace }}
+  labels:
+    app.kubernetes.io/name: telemetry
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  instanceSelector:
+    matchLabels:
+      dashboards: {{ .Values.grafana.instanceSelector.dashboards }}
+  valuesFrom:
+    - targetPath: secureJsonData.httpHeaderValue1
+      valueFrom:
+        secretKeyRef:
+          name: {{ .Values.grafana.instance.serviceAccount }}-token
+          key: token
+  datasource:
+    name: Thanos
+    type: prometheus
+    access: proxy
+    url: {{ .Values.grafana.instance.thanosURL | quote }}
+    isDefault: true
+    editable: false
+    jsonData:
+      timeInterval: 30s
+      httpHeaderName1: Authorization
+      tlsSkipVerify: true
+    secureJsonData:
+      httpHeaderValue1: "Bearer ${token}"
+{{- end }}

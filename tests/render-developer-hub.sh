@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+chart="$root/charts/hub/developer-hub"
+issuer=https://sso.apps.example.com/realms/oilgas
+
+out=$(helm template developer-hub "$chart" --namespace developer-hub \
+  --set keycloak.issuerURL="$issuer" \
+  --set rhdh.host=developer-hub.apps.example.com)
+
+# Federated login against the same realm as the HMI.
+printf '%s\n' "$out" | grep -q "metadataUrl: \"${issuer}/.well-known/openid-configuration\""
+printf '%s\n' "$out" | grep -q 'signInPage: oidc'
+printf '%s\n' "$out" | grep -q 'clientSecret: ${KEYCLOAK_CLIENT_SECRET}'
+printf '%s\n' "$out" | grep -q 'name: KEYCLOAK_CLIENT_SECRET'
+printf '%s\n' "$out" | grep -q 'host: developer-hub.apps.example.com'
+
+# The sign-in resolver matches on the catalog User entity, so that entity
+# has to ship with the chart. Without it the browser returns from Keycloak
+# and the sign-in fails with no hint that an entity is what is missing.
+printf '%s\n' "$out" | grep -q 'kind: User'
+printf '%s\n' "$out" | grep -q 'email: "operator@oilgas.local"'
+
+# The architecture graph: the entities and the relations between them.
+printf '%s\n' "$out" | grep -q 'kind: System'
+printf '%s\n' "$out" | grep -q 'kind: Domain'
+for c in control-room device-events mock-devices wellpad-north compressor-station pipeline-segment hmi-kiosk; do
+  printf '%s\n' "$out" | grep -q "name: ${c}$"
+done
+printf '%s\n' "$out" | grep -q 'providesApis:'
+printf '%s\n' "$out" | grep -q 'dependsOn:'
+
+# Topology and the Kubernetes tab read live workloads with this identity.
+printf '%s\n' "$out" | grep -q 'backstage-community-plugin-topology'
+printf '%s\n' "$out" | grep -q 'backstage-plugin-kubernetes-backend'
+printf '%s\n' "$out" | grep -q 'name: K8S_SA_TOKEN'
+printf '%s\n' "$out" | grep -q 'plural: virtualmachines'
+printf '%s\n' "$out" | grep -q 'kind: ClusterRole'
+
+# The assistant sidecar expects a model endpoint this pattern does not ship.
+if printf '%s\n' "$out" | grep -q 'name: lightspeed-core'; then
+  echo "intelligent assistant sidecar must stay off" >&2
+  exit 1
+fi
+
+# An unset issuer has to stop the render. Defaulting it produces a Hub whose
+# login redirects to a host that does not exist.
+if helm template developer-hub "$chart" --namespace developer-hub >/dev/null 2>&1; then
+  echo "empty keycloak.issuerURL must fail the render" >&2
+  exit 1
+fi
+echo "render-developer-hub: ok"

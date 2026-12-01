@@ -1,0 +1,88 @@
+{{- if .Values.kubernetes.enabled }}
+# Read-only identity for the Kubernetes and Topology plugins. The Hub runs
+# under its own service account for the application; this one exists so the
+# cluster read scope is explicit and separate from it.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Values.kubernetes.serviceAccount }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: developer-hub
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+---
+# A bound token. The Kubernetes plugin sends it as a bearer token from
+# app-config, so it has to outlive any single pod.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .Values.kubernetes.serviceAccount }}-token
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: developer-hub
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    kubernetes.io/service-account.name: {{ .Values.kubernetes.serviceAccount }}
+    argocd.argoproj.io/sync-wave: "0"
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: oilgas-developer-hub-k8s-reader
+  labels:
+    app.kubernetes.io/name: developer-hub
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+rules:
+  - apiGroups: [""]
+    resources: [pods, services, configmaps, limitranges, resourcequotas]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get, list]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets, statefulsets, daemonsets]
+    verbs: [get, list, watch]
+  - apiGroups: [batch]
+    resources: [jobs, cronjobs]
+    verbs: [get, list, watch]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [get, list, watch]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses]
+    verbs: [get, list, watch]
+  - apiGroups: [route.openshift.io]
+    resources: [routes]
+    verbs: [get, list, watch]
+  - apiGroups: [metrics.k8s.io]
+    resources: [pods]
+    verbs: [get, list]
+  # Field sites are VirtualMachines rather than Deployments, so without this
+  # the site components render with no workload behind them.
+  - apiGroups: [kubevirt.io]
+    resources: [virtualmachines, virtualmachineinstances]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: oilgas-developer-hub-k8s-reader
+  labels:
+    app.kubernetes.io/name: developer-hub
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: oilgas-developer-hub-k8s-reader
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.kubernetes.serviceAccount }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

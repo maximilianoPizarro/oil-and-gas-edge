@@ -7,6 +7,7 @@ clusterGroup:
     oilgas: {}
     oilgas-edge: {}
     tempo: {}
+    developer-hub: {}
     # Hashicorp Vault and the External Secrets controller namespace.
     # Neither runs an OLM operator, so neither needs an OperatorGroup.
     vault:
@@ -162,6 +163,10 @@ clusterGroup:
           value: keycloak
         - name: realm.host
           value: 'ignition.{{ .Values.global.localClusterDomain }}'
+        # Redirect URI of the Developer Hub OIDC client. This chart also
+        # writes the matching client secret into the Hub's namespace.
+        - name: realm.developerHub.host
+          value: 'developer-hub.{{ .Values.global.localClusterDomain }}'
       # The operator password is generated at render time and Argo CD cannot
       # read the existing Secret back, so each fresh render produces a new
       # one. Pin both copies, or a hard refresh rotates the password and
@@ -173,11 +178,17 @@ clusterGroup:
           name: oilgas-operator
           jsonPointers:
             - /data
+        - group: ""
+          kind: Secret
+          name: developer-hub-oidc
+          jsonPointers:
+            - /data
         - group: k8s.keycloak.org
           kind: KeycloakRealmImport
           name: oilgas
           jqPathExpressions:
             - .spec.realm.users[].credentials[].value
+            - .spec.realm.clients[].secret
 
     device-certs:
       name: device-certs
@@ -282,6 +293,10 @@ clusterGroup:
       path: charts/hub/telemetry
       annotations:
         argocd.argoproj.io/sync-wave: "17"
+      overrides:
+        # Host of the Route the Grafana operator creates for the instance.
+        - name: grafana.instance.host
+          value: 'grafana.{{ .Values.global.localClusterDomain }}'
 
     mesh-console:
       name: mesh-console
@@ -298,6 +313,56 @@ clusterGroup:
       path: charts/hub/tracing
       annotations:
         argocd.argoproj.io/sync-wave: "19"
+
+    developer-hub:
+      name: developer-hub
+      namespace: developer-hub
+      argoProject: oilgas
+      path: charts/hub/developer-hub
+      # After oilgas-identity, which writes the OIDC client secret into this
+      # namespace, and after the components the catalog graph points at.
+      annotations:
+        argocd.argoproj.io/sync-wave: "21"
+      overrides:
+        - name: rhdh.host
+          value: 'developer-hub.{{ .Values.global.localClusterDomain }}'
+        # Same realm as the HMI, so one Keycloak login covers both.
+        - name: keycloak.issuerURL
+          value: 'https://sso.{{ .Values.global.localClusterDomain }}/realms/oilgas'
+        - name: links.ignition
+          value: 'https://ignition.{{ .Values.global.localClusterDomain }}'
+        - name: links.grafana
+          value: 'https://grafana.{{ .Values.global.localClusterDomain }}'
+        - name: links.kafkaConsole
+          value: 'https://kafka-console.{{ .Values.global.localClusterDomain }}'
+        - name: links.kiali
+          value: 'https://kiali-istio-system.{{ .Values.global.localClusterDomain }}'
+
+    # Application menu entries in the OpenShift console. Last, so every host
+    # it points at already answers.
+    console-links:
+      name: console-links
+      namespace: oilgas
+      argoProject: oilgas
+      path: charts/hub/console-links
+      annotations:
+        argocd.argoproj.io/sync-wave: "22"
+      # links is a map, not a list: Helm replaces a list outright on --set,
+      # so an override of links[0].href would leave one entry carrying only
+      # a href and drop the other five.
+      overrides:
+        - name: links.ignition-hmi.href
+          value: 'https://ignition.{{ .Values.global.localClusterDomain }}'
+        - name: links.developer-hub.href
+          value: 'https://developer-hub.{{ .Values.global.localClusterDomain }}'
+        - name: links.oilgas-grafana.href
+          value: 'https://grafana.{{ .Values.global.localClusterDomain }}'
+        - name: links.kafka-console.href
+          value: 'https://kafka-console.{{ .Values.global.localClusterDomain }}'
+        - name: links.oilgas-keycloak.href
+          value: 'https://sso.{{ .Values.global.localClusterDomain }}'
+        - name: links.oilgas-kiali.href
+          value: 'https://kiali-istio-system.{{ .Values.global.localClusterDomain }}'
 
     device-edge:
       name: device-edge

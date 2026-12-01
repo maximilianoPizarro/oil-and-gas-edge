@@ -1,0 +1,13 @@
+apiVersion: v2
+name: developer-hub
+description: Red Hat Developer Hub 2 showing the oil and gas architecture, with Keycloak federated login
+type: application
+version: 0.1.0
+appVersion: "2.1.0"
+icon: https://raw.githubusercontent.com/redhat-developer/rhdh/main/packages/app/public/favicon-96x96.png
+dependencies:
+  - name: redhat-developer-hub
+    version: 2.1.0
+    repository: https://charts.openshift.io/
+    alias: rhdh
+    condition: rhdh.enabled
