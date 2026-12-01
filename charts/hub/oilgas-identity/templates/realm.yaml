@@ -4,8 +4,21 @@
 {{- $user := .Values.realm.operatorUser }}
 {{- $password := "" }}
 {{- if $user.enabled }}
+{{/*
+argocd-lookup-ok: reuses the password already in the cluster on a direct
+helm upgrade. Under Argo CD this is always empty, so every fresh render of
+this chart produces a new random password. Argo CD caches rendered
+manifests, so that only bites on a hard refresh or a parameter change, and
+it would then rotate the operator password and re-run the realm import.
+The oilgas-identity ignoreDifferences in values-hub.yaml pins /data on this
+Secret and the user credential in the realm import so the first password
+stays. Set realm.operatorUser.password to take this out of play entirely.
+*/}}
+{{- /* argocd-lookup-ok: see the note above */}}
 {{- $existing := lookup "v1" "Secret" $kcNs $user.secretName }}
-{{- if and $existing $existing.data (index $existing.data "password") }}
+{{- if $user.password }}
+{{- $password = $user.password }}
+{{- else if and $existing $existing.data (index $existing.data "password") }}
 {{- $password = index $existing.data "password" | b64dec }}
 {{- else }}
 {{- $password = randAlphaNum 24 }}

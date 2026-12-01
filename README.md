@@ -8,7 +8,9 @@ Full documentation: <https://maximilianopizarro.github.io/oil-and-gas-edge/> ([e
 
 Target hub: an RHDP / Field Content cluster from
 [from-3scale-to-connectivity-link](https://github.com/maximilianoPizarro/from-3scale-to-connectivity-link).
-That catalog already installs GitOps, Service Mesh, Connectivity Link, Red Hat Build of Keycloak, External Secrets, Vault, OpenShift Virtualization, OpenTelemetry, Tempo and Grafana. This pattern does not install those again, and it does not install Ansible Automation Platform. GitOps replaces the Podman unit push from [hmi-demo](https://github.com/maximilianoPizarro/hmi-demo). Podman stays on the guest only as an image tool. Ignition Edge runs on MicroShift.
+That catalog already installs GitOps, Service Mesh, Connectivity Link, Red Hat Build of Keycloak, the External Secrets operator, OpenShift Virtualization, OpenTelemetry, Tempo and Grafana. This pattern does not install those again, and it does not install Ansible Automation Platform.
+
+It does install two things the catalog leaves out, because every `ExternalSecret` here depends on them: Hashicorp Vault, and the `ExternalSecretsConfig` plus `vault-backend` `ClusterSecretStore` that put the External Secrets operator to work. The `clustergroup` chart does not provide either on its own. GitOps replaces the Podman unit push from [hmi-demo](https://github.com/maximilianoPizarro/hmi-demo). Podman stays on the guest only as an image tool. Ignition Edge runs on MicroShift.
 
 Sizing and the test checklist are in [docs/sizing.md](docs/sizing.md).
 
@@ -69,15 +71,22 @@ tools/diagrams/                    # source for the figures (node render.mjs)
 
 ## Install
 
-On the virt-capable cluster. The identity and gateway charts follow the Keycloak CR and its Route at sync time. `values-hub.yaml` is the fallback when that lookup sees nothing. If no node advertises KVM, run `bash scripts/prepare-cluster.sh` before the field VMs sync.
+On the virt-capable cluster.
+
+Cluster facts live in `values-hub.yaml`, not in the charts. Argo CD renders Helm with no cluster connection, so the Helm `lookup` function always returns nothing there; a chart that decides a namespace or a URL that way takes its fallback branch on the cluster while still reporting Synced and Healthy. `scripts/preflight.sh` is what compares those values against the live cluster. Run it first and fix what it reports:
+
+```bash
+bash scripts/preflight.sh
+```
+
+It checks the four things that have silently broken an install here: a namespace with two OperatorGroups (which stops OLM reconciling that operator, and leaves GitOps itself unable to manage cluster-scoped resources), whether GitOps is allowed cluster-scoped access at all, whether a secrets backend exists, and whether `oilgas-identity` and `oilgas-gateway` point at the Keycloak CR and Route this cluster actually has. `--fix` removes duplicate OperatorGroups.
 
 ```bash
 cp values-secret.yaml.template ~/values-secret-oil-and-gas-edge.yaml
-# rhel-guest-image.url is optional (empty clones DataSource rhel9).
 # After commissioning, set ignition-api.token
 # pattern.sh needs podman. Without it, helm-install the charts. Do not
 # also create Argo Applications for releases Helm already owns.
-bash scripts/prepare-cluster.sh
+bash scripts/prepare-cluster.sh   # KVM emulation, only if no node has /dev/kvm
 ./pattern.sh make install
 ```
 

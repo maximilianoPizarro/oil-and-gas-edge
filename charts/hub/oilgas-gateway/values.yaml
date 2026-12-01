@@ -20,15 +20,13 @@ backend:
 
 oidc:
   enabled: true
-  # Fallback when no Keycloak Route is visible at render time.
-  # A Route named keycloak, or one whose backend Service is keycloak, in
-  # the namespaces below replaces this host.
+  # Issuer URL of the Keycloak realm, including the /realms/<realm> suffix.
+  # There is no cluster lookup: Argo CD renders without a cluster connection,
+  # so this value is what the OIDCPolicy ends up using. values-hub.yaml sets
+  # it from the Keycloak Route host and prepare-cluster.sh verifies it.
   issuerURL: ""
   realm: oilgas
   clientID: ignition-hmi
-  keycloakNamespaces:
-    - rhbk-operator
-    - keycloak
 
 entsog:
   enabled: true

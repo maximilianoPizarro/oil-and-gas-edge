@@ -1,8 +1,11 @@
 keycloak:
-  # Field Content default. If this CR is missing and keycloak/keycloak
-  # exists, the chart uses that one.
-  name: rhbk
-  namespace: rhbk-operator
+  # Namespace and name of the Keycloak CR that owns the realm, as printed by
+  # `oc get keycloak -A`. The Field Content template ships keycloak/keycloak.
+  # There is no cluster lookup and no fallback: a realm import is reconciled
+  # only in the namespace of its own Keycloak CR, so a wrong pair here
+  # imports nothing while Argo CD still reports Synced and Healthy.
+  name: keycloak
+  namespace: keycloak
 
 realm:
   name: oilgas
@@ -17,3 +20,8 @@ realm:
     username: operator
     email: operator@oilgas.local
     secretName: oilgas-operator
+    # Leave empty to generate one. Argo CD cannot read the existing Secret
+    # back, so a generated password is stable only because the
+    # oilgas-identity ignoreDifferences in values-hub.yaml pins it. Set an
+    # explicit value here to make the render fully deterministic.
+    password: ""

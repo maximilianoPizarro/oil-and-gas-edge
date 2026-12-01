@@ -1,17 +1,22 @@
 {{/*
-Prefer the configured Keycloak CR. If that object is absent and a CR named
-keycloak exists in the keycloak namespace, use that. Offline renders keep
-the values, which is the Field Content default (rhbk / rhbk-operator).
+Namespace and name of the Keycloak CR that owns the realm.
+
+These come from values only. An earlier version fell back to a `lookup` of
+the live cluster, which never fires: Argo CD renders with `helm template`
+and no cluster connection, so `lookup` always returns an empty value. The
+fallback only ever ran in local render tests, which hid a realm import that
+was being written to a namespace with no Keycloak in it. A realm import is
+reconciled only by the operator that owns the Keycloak CR, and only in that
+CR's own namespace, so a wrong pair imports nothing while Argo CD still
+reports the application Synced and Healthy.
+
+Find the real pair with `oc get keycloak -A` and set it in values-hub.yaml.
 */}}
 {{- define "oilgas-identity.placement" -}}
-{{- $place := dict "ns" .Values.keycloak.namespace "name" .Values.keycloak.name -}}
-{{- $found := lookup "k8s.keycloak.org/v2alpha1" "Keycloak" (index $place "ns") (index $place "name") -}}
-{{- if not $found -}}
-{{- $alt := lookup "k8s.keycloak.org/v2alpha1" "Keycloak" "keycloak" "keycloak" -}}
-{{- if $alt -}}
-{{- $_ := set $place "ns" "keycloak" -}}
-{{- $_ := set $place "name" "keycloak" -}}
+{{- $ns := .Values.keycloak.namespace | default "" | trim -}}
+{{- $name := .Values.keycloak.name | default "" | trim -}}
+{{- if or (eq $ns "") (eq $name "") -}}
+{{- fail "keycloak.namespace and keycloak.name must both be set. Run `oc get keycloak -A` and use that namespace and name." -}}
 {{- end -}}
-{{- end -}}
-{{- printf "%s %s" (index $place "ns") (index $place "name") -}}
+{{- printf "%s %s" $ns $name -}}
 {{- end -}}

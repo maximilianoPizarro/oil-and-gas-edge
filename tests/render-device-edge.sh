@@ -5,8 +5,16 @@ out=$(helm template device-edge "$root/charts/hub/device-edge" \
   --set rhelImage.url=https://mirror.example/rhel-9-kvm.qcow2 \
   --set kiosk.enabled=false)
 printf '%s\n' "$out" | grep -q 'https://mirror.example/rhel-9-kvm.qcow2'
-printf '%s\n' "$out" | grep -q 'kind: ExternalSecret'
-printf '%s\n' "$out" | grep -q 'secret/data/global/rhel-guest-image'
+# The Vault ExternalSecret is off by default. Leaving it on without a loaded
+# Vault parks the application on sync wave 1 and no VM is ever created.
+if printf '%s\n' "$out" | grep -q 'kind: ExternalSecret'; then
+  echo "rhelImage.vault must be off by default" >&2
+  exit 1
+fi
+vaulted=$(helm template device-edge "$root/charts/hub/device-edge" \
+  --set rhelImage.vault.enabled=true --set kiosk.enabled=false)
+printf '%s\n' "$vaulted" | grep -q 'kind: ExternalSecret'
+printf '%s\n' "$vaulted" | grep -q 'secret/data/global/rhel-guest-image'
 if printf '%s\n' "$out" | grep -q 'example.invalid'; then
   echo "placeholder image URL still rendered" >&2
   exit 1

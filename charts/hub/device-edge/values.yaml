@@ -28,8 +28,10 @@ mockDevice:
   apiResource: devices
 
 # RHEL guest image source for DataVolumes.
-# An empty URL clones the OpenShift Virtualization golden image (DataSource rhel9).
-# A values URL, or the Vault secret below, overrides that with an HTTP import.
+# An empty URL clones the OpenShift Virtualization golden image (DataSource
+# rhel9). Set url to import over HTTP instead. The URL has to be a literal:
+# a DataVolume cannot read it from a Secret, and Argo CD renders Helm with no
+# cluster connection, so there is no way to resolve it at sync time.
 rhelImage:
   url: ""
   dataSource:
@@ -37,6 +39,11 @@ rhelImage:
     namespace: openshift-virtualization-os-images
   secretName: rhel-guest-image
   vault:
+    # Off by default. Enabling this only projects the Vault value into a
+    # Secret for an operator to read; it does not change the disk source.
+    # With no Vault loaded, an enabled ExternalSecret never goes Ready and
+    # holds back every later sync wave in this chart.
+    enabled: false
     secretStore: vault-backend
     secretStoreKind: ClusterSecretStore
     remoteKey: secret/data/global/rhel-guest-image

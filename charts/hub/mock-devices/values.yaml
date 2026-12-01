@@ -8,6 +8,10 @@ ignition:
   tokenKey: token
 
 vault:
+  # Set false on a cluster with no Vault. The Job then reports the missing
+  # token and stops, instead of the application hanging on an ExternalSecret
+  # that can never go Ready.
+  enabled: true
   secretStore: vault-backend
   secretStoreKind: ClusterSecretStore
   # Matches values-secret.yaml.template secret ignition-api, prefix global.

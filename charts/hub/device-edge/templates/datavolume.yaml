@@ -1,11 +1,13 @@
 {{- $root := . }}
+{{/*
+An empty rhelImage.url clones the cluster DataSource instead of importing
+over HTTP. This used to fall back to a `lookup` of the Vault-backed Secret,
+which never fires: Argo CD renders with `helm template` and no cluster
+connection, so `lookup` always returns an empty value. A DataVolume also
+needs the URL as a literal, so a Secret cannot supply it. Set
+rhelImage.url when you need a specific image.
+*/}}
 {{- $imageURL := $root.Values.rhelImage.url }}
-{{- if not $imageURL }}
-{{- $img := lookup "v1" "Secret" $root.Release.Namespace $root.Values.rhelImage.secretName }}
-{{- if and $img $img.data }}
-{{- $imageURL = index $img.data "url" | b64dec }}
-{{- end }}
-{{- end }}
 {{- define "device-edge.diskSource" -}}
 {{- if .imageURL -}}
 source:

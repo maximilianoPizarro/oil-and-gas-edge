@@ -7,11 +7,23 @@ clusterGroup:
     oilgas: {}
     oilgas-edge: {}
     tempo: {}
-    # The Field Content template already owns cert-manager, RHBK (rhbk-operator),
-    # Service Mesh, Connectivity Link, External Secrets, Vault, CNV and Grafana.
-    # Do not add OperatorGroups for those namespaces.
-    cert-manager: {}
-    rhbk-operator: {}
+    # Hashicorp Vault and the External Secrets controller namespace.
+    # Neither runs an OLM operator, so neither needs an OperatorGroup.
+    vault:
+      operatorGroup: false
+    external-secrets:
+      operatorGroup: false
+    # These namespaces already belong to an OperatorGroup owned by the Field
+    # Content template. Declaring one a second time puts that operator's CSV
+    # into TooManyOperatorGroups and OLM stops reconciling it. When that
+    # happens to openshift-gitops-operator the Subscription env never reaches
+    # the Deployment, ArgoCD falls back to namespaced mode, and every chart
+    # with a cluster-scoped resource fails with a ComparisonError.
+    # Keep operatorGroup false here. scripts/prepare-cluster.sh checks for it.
+    cert-manager:
+      operatorGroup: false
+    keycloak:
+      operatorGroup: false
 
   subscriptions:
     # Kafka is not part of the Field Content template.
@@ -65,6 +77,35 @@ clusterGroup:
     - '/overrides/values-{{ $.Values.global.clusterPlatform }}.yaml'
 
   applications:
+    # Ordering note: the clustergroup chart has no `syncWave` key for an
+    # application. Only `annotations` reaches the generated Application, so
+    # the sync wave has to be written as the annotation itself.
+
+    # The clustergroup chart does not install Vault. A pattern whose charts
+    # use ExternalSecrets has to declare it, or every ExternalSecret stays
+    # unresolved and the apps that own one hang in Progressing forever.
+    vault:
+      name: vault
+      namespace: vault
+      argoProject: hub
+      chart: hashicorp-vault
+      chartVersion: 0.1.*
+      annotations:
+        argocd.argoproj.io/sync-wave: "1"
+
+    # The Field Content template installs the Red Hat External Secrets
+    # operator but no ExternalSecretsConfig, so no controller ever runs.
+    # This chart creates that CR and the vault-backend ClusterSecretStore
+    # that every ExternalSecret in this pattern resolves against.
+    openshift-external-secrets:
+      name: openshift-external-secrets
+      namespace: external-secrets
+      argoProject: hub
+      chart: openshift-external-secrets
+      chartVersion: 0.0.*
+      annotations:
+        argocd.argoproj.io/sync-wave: "2"
+
     cert-manager-config:
       name: cert-manager-config
       namespace: cert-manager
@@ -72,7 +113,8 @@ clusterGroup:
       repoURL: https://github.com/maximilianoPizarro/rhbk-cert
       targetRevision: main
       path: charts/all/cert-manager-config
-      syncWave: "5"
+      annotations:
+        argocd.argoproj.io/sync-wave: "5"
       overrides:
         - name: acme.enabled
           value: "false"
@@ -99,47 +141,71 @@ clusterGroup:
     #   repoURL: https://github.com/maximilianoPizarro/rhbk-cert
     #   targetRevision: main
     #   path: charts/all/rhbk-cert
-    #   syncWave: "6"
+    #   annotations:
+    #     argocd.argoproj.io/sync-wave: "6"
 
     oilgas-identity:
       name: oilgas-identity
-      namespace: rhbk-operator
+      # A KeycloakRealmImport is only reconciled by the operator that owns the
+      # Keycloak CR, and only in that CR's own namespace. Point both at the
+      # Keycloak that actually exists. `oc get keycloak -A` prints the pair.
+      # A wrong pair still reports Synced and Healthy while importing nothing.
+      namespace: keycloak
       argoProject: oilgas
       path: charts/hub/oilgas-identity
-      syncWave: "6"
+      annotations:
+        argocd.argoproj.io/sync-wave: "6"
       overrides:
-        # Must name the Keycloak CR that is actually installed.
-        # oc get keycloak -A
-        # A Field Content hub is often rhbk in rhbk-operator. A sandbox may
-        # be keycloak in the keycloak namespace. A wrong pair never imports the realm.
         - name: keycloak.name
-          value: rhbk
+          value: keycloak
         - name: keycloak.namespace
-          value: rhbk-operator
+          value: keycloak
         - name: realm.host
           value: 'ignition.{{ .Values.global.localClusterDomain }}'
+      # The operator password is generated at render time and Argo CD cannot
+      # read the existing Secret back, so each fresh render produces a new
+      # one. Pin both copies, or a hard refresh rotates the password and
+      # re-runs the realm import. Set realm.operatorUser.password to drop
+      # these and keep the render deterministic instead.
+      ignoreDifferences:
+        - group: ""
+          kind: Secret
+          name: oilgas-operator
+          jsonPointers:
+            - /data
+        - group: k8s.keycloak.org
+          kind: KeycloakRealmImport
+          name: oilgas
+          jqPathExpressions:
+            - .spec.realm.users[].credentials[].value
 
     device-certs:
       name: device-certs
       namespace: oilgas
       argoProject: oilgas
       path: charts/hub/device-certs
-      syncWave: "7"
+      annotations:
+        argocd.argoproj.io/sync-wave: "7"
 
     oilgas-gateway:
       name: oilgas-gateway
       namespace: oilgas
       argoProject: oilgas
       path: charts/hub/oilgas-gateway
-      syncWave: "8"
+      # After control-room. The ignition HTTPRoute points at a Service, and
+      # needs a ReferenceGrant, that the control-room chart owns, so a
+      # gateway that syncs first reports Degraded until control-room lands.
+      annotations:
+        argocd.argoproj.io/sync-wave: "11"
       overrides:
         - name: gateway.hostname
           value: 'ignition.{{ .Values.global.localClusterDomain }}'
-        # Fallback only. oilgas-gateway replaces this host when it finds a
-        # Route named keycloak, or a Route whose Service is keycloak, in
-        # rhbk-operator or the keycloak namespace.
+        # Host of the Keycloak Route, which the Field Content template
+        # publishes as sso.<domain>. Verify with
+        # `oc get route -n keycloak keycloak -o jsonpath='{.spec.host}'`.
+        # scripts/prepare-cluster.sh compares this value against the cluster.
         - name: oidc.issuerURL
-          value: 'https://rhbk.{{ .Values.global.localClusterDomain }}/realms/oilgas'
+          value: 'https://sso.{{ .Values.global.localClusterDomain }}/realms/oilgas'
         - name: tlsPolicy.issuerRef.name
           value: letsencrypt-prod
 
@@ -148,14 +214,16 @@ clusterGroup:
       namespace: oilgas
       argoProject: oilgas
       path: charts/hub/kafka
-      syncWave: "9"
+      annotations:
+        argocd.argoproj.io/sync-wave: "9"
 
     kafka-console:
       name: kafka-console
       namespace: oilgas
       argoProject: oilgas
       path: charts/hub/kafka-console
-      syncWave: "12"
+      annotations:
+        argocd.argoproj.io/sync-wave: "12"
       overrides:
         - name: hostname
           value: 'kafka-console.{{ .Values.global.localClusterDomain }}'
@@ -165,7 +233,8 @@ clusterGroup:
       namespace: ignition
       argoProject: oilgas
       path: charts/hub/control-room
-      syncWave: "10"
+      annotations:
+        argocd.argoproj.io/sync-wave: "10"
       overrides:
         - name: publicHost
           value: 'ignition.{{ .Values.global.localClusterDomain }}'
@@ -195,44 +264,55 @@ clusterGroup:
       namespace: ignition
       argoProject: oilgas
       path: charts/hub/mock-devices
-      syncWave: "15"
+      annotations:
+        argocd.argoproj.io/sync-wave: "15"
 
     device-events:
       name: device-events
       namespace: oilgas
       argoProject: oilgas
       path: charts/hub/device-events
-      syncWave: "16"
+      annotations:
+        argocd.argoproj.io/sync-wave: "16"
 
     telemetry:
       name: telemetry
       namespace: oilgas
       argoProject: oilgas
       path: charts/hub/telemetry
-      syncWave: "17"
+      annotations:
+        argocd.argoproj.io/sync-wave: "17"
 
     mesh-console:
       name: mesh-console
       namespace: openshift-operators
       argoProject: oilgas
       path: charts/hub/mesh-console
-      syncWave: "18"
+      annotations:
+        argocd.argoproj.io/sync-wave: "18"
 
     tracing:
       name: tracing
       namespace: tempo
       argoProject: oilgas
       path: charts/hub/tracing
-      syncWave: "19"
+      annotations:
+        argocd.argoproj.io/sync-wave: "19"
 
     device-edge:
       name: device-edge
       namespace: oilgas-edge
       argoProject: oilgas
       path: charts/hub/device-edge
-      syncWave: "20"
+      annotations:
+        argocd.argoproj.io/sync-wave: "20"
       overrides:
         - name: cnv.enabled
+          value: "false"
+        # The cluster DataSource rhel9 is the default disk source, so the
+        # Vault lookup for a guest image URL is off. Turn it on only when
+        # you have stored a URL under secret/global/rhel-guest-image.
+        - name: rhelImage.vault.enabled
           value: "false"
         - name: kiosk.hmiUrl
           value: 'https://ignition.{{ .Values.global.localClusterDomain }}'
