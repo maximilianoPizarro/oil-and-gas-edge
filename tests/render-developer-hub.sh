@@ -21,6 +21,16 @@ printf '%s\n' "$out" | grep -q 'host: developer-hub.apps.example.com'
 printf '%s\n' "$out" | grep -q 'kind: User'
 printf '%s\n' "$out" | grep -q 'email: "operator@oilgas.local"'
 
+# Only resolvers the generic oidc module registers are valid. An unknown
+# name does not degrade: the auth plugin refuses to start and takes the
+# whole backend down, so the Hub never serves a page at all.
+for r in $(printf '%s\n' "$out" | sed -n 's/^ *- resolver: \(.*\)$/\1/p' | sort -u); do
+  case "$r" in
+    emailMatchingUserEntityProfileEmail|emailLocalPartMatchingUserEntityName|emailMatchingUserEntityAnnotation) ;;
+    *) echo "sign-in resolver ${r} is not provided by the oidc module" >&2; exit 1 ;;
+  esac
+done
+
 # The architecture graph: the entities and the relations between them.
 printf '%s\n' "$out" | grep -q 'kind: System'
 printf '%s\n' "$out" | grep -q 'kind: Domain'

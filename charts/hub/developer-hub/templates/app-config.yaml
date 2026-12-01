@@ -27,8 +27,13 @@ data:
                 # Matches the realm user against the catalog User entity this
                 # chart ships. Without a matching entity the browser returns
                 # from Keycloak and the sign-in then fails.
+                #
+                # Only the resolvers the generic oidc module registers are
+                # valid here. An unknown name is not ignored: the auth
+                # plugin refuses to start and takes the whole backend down
+                # with it. preferredUsernameMatchingUserEntityName is not
+                # one of them, whatever other providers accept.
                 - resolver: emailMatchingUserEntityProfileEmail
-                - resolver: preferredUsernameMatchingUserEntityName
     signInPage: oidc
     catalog:
       # Static file location, so the architecture graph is populated on the
