@@ -101,6 +101,16 @@ spec:
             - |
               set -euo pipefail
               K=/opt/keycloak/bin/kcadm.sh
+
+              # kcadm trusts a Java keystore, not a PEM, so the Service CA
+              # bundle has to be imported before it will accept the
+              # operator's serving certificate.
+              keytool -importcert -noprompt -trustcacerts -alias service-ca \
+                -file "$KC_TRUSTSTORE_PATHS" \
+                -keystore /tmp/kc-truststore.p12 -storetype PKCS12 \
+                -storepass changeit >/dev/null
+              "$K" config truststore --trustpass changeit /tmp/kc-truststore.p12
+
               "$K" config credentials --server "$KC_URL" --realm master \
                 --user "$ADMIN_USER" --password "$ADMIN_PASSWORD"
 
