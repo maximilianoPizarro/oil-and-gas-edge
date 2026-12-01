@@ -15,8 +15,13 @@ realm:
     enabled: true
     # Carries kcadm. Same product as the running Keycloak.
     image: registry.redhat.io/rhbk/keycloak-rhel9:26.6
-    # In-cluster Service of the Keycloak instance, HTTP port.
+    # In-cluster Service of the Keycloak instance, and its HTTPS port:
+    # the operator leaves plain HTTP disabled.
     serviceName: keycloak
+    servicePort: 8443
+    # Service CA bundle, projected into every pod. Signs the serving
+    # certificate the Service above presents.
+    truststorePath: /var/run/secrets/kubernetes.io/serviceaccount/service-ca.crt
     # Created by the Keycloak operator alongside the instance.
     adminSecret: keycloak-initial-admin
 

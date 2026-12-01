@@ -60,8 +60,15 @@ spec:
           env:
             - name: HOME
               value: /tmp
+            # HTTPS, not 8080. The Keycloak CR sets httpEnabled false, so
+            # the Service still publishes 8080 but nothing listens on it
+            # and kcadm hangs on connect instead of failing. The serving
+            # certificate comes from the cluster Service CA, whose bundle
+            # every pod already has.
             - name: KC_URL
-              value: {{ printf "http://%s.%s.svc:8080" .Values.realm.reconcile.serviceName $kcNs | quote }}
+              value: {{ printf "https://%s.%s.svc:%d" .Values.realm.reconcile.serviceName $kcNs (int .Values.realm.reconcile.servicePort) | quote }}
+            - name: KC_TRUSTSTORE_PATHS
+              value: {{ .Values.realm.reconcile.truststorePath | quote }}
             - name: REALM
               value: {{ .Values.realm.name | quote }}
             - name: HMI_CLIENT
