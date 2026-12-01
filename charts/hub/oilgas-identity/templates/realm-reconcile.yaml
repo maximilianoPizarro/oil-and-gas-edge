@@ -1,0 +1,142 @@
+{{- if .Values.realm.reconcile.enabled }}
+{{- $place := splitList " " (include "oilgas-identity.placement" . | trim) }}
+{{- $kcNs := index $place 0 }}
+{{- $hub := .Values.realm.developerHub }}
+# A KeycloakRealmImport only ever creates. Keycloak logs "Realm already
+# exists. Import skipped" and stops, so on any cluster whose realm predates
+# a change to this chart, that change never lands: the Job reports Complete,
+# the CR reports Done, and Argo CD reports the application Healthy while
+# Keycloak serves the old realm. That is how the Developer Hub client came
+# to be missing ("Client not found" at the login) and how the HMI kept
+# requiring PKCE after the attribute was removed here.
+#
+# This Job converges the few pieces that have to stay correct. It runs on
+# every sync, is idempotent, and reads the admin credentials from the
+# Secret the operator already manages, so nothing leaves the cluster.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: oilgas-realm-reconcile
+  namespace: {{ $kcNs }}
+  labels:
+    app.kubernetes.io/name: oilgas-identity
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: oilgas-realm-reconcile
+  namespace: {{ $kcNs }}
+  labels:
+    app.kubernetes.io/name: oilgas-identity
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    # PostSync so the realm import has already run on a fresh cluster.
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: oilgas-identity
+    spec:
+      serviceAccountName: oilgas-realm-reconcile
+      restartPolicy: OnFailure
+      containers:
+        - name: kcadm
+          image: {{ .Values.realm.reconcile.image | quote }}
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 20m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          env:
+            - name: HOME
+              value: /tmp
+            - name: KC_URL
+              value: {{ printf "http://%s.%s.svc:8080" .Values.realm.reconcile.serviceName $kcNs | quote }}
+            - name: REALM
+              value: {{ .Values.realm.name | quote }}
+            - name: HMI_CLIENT
+              value: {{ .Values.realm.clientID | quote }}
+            - name: ADMIN_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.realm.reconcile.adminSecret }}
+                  key: username
+            - name: ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.realm.reconcile.adminSecret }}
+                  key: password
+            {{- if $hub.enabled }}
+            - name: HUB_CLIENT
+              value: {{ $hub.clientID | quote }}
+            - name: HUB_REDIRECT
+              value: {{ printf "https://%s/api/auth/oidc/handler/frame" $hub.host | quote }}
+            - name: HUB_ORIGIN
+              value: {{ printf "https://%s" $hub.host | quote }}
+            - name: HUB_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $hub.secretName }}
+                  key: client-secret
+            {{- end }}
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -euo pipefail
+              K=/opt/keycloak/bin/kcadm.sh
+              "$K" config credentials --server "$KC_URL" --realm master \
+                --user "$ADMIN_USER" --password "$ADMIN_PASSWORD"
+
+              cid() {
+                "$K" get clients -r "$REALM" -q "clientId=$1" --fields id \
+                  --format csv --noquotes 2>/dev/null | tail -n 1
+              }
+
+              # The Connectivity Link OIDCPolicy sends no code_challenge, so
+              # a client that demands PKCE rejects every login and the
+              # browser loops between the gateway and Keycloak.
+              HMI=$(cid "$HMI_CLIENT")
+              if [ -n "$HMI" ]; then
+                "$K" update "clients/${HMI}" -r "$REALM" \
+                  -s 'attributes."pkce.code.challenge.method"=""'
+                echo "[oilgas] ${HMI_CLIENT}: PKCE requirement cleared"
+              else
+                echo "[oilgas] ${HMI_CLIENT} not found, nothing to clear"
+              fi
+
+              {{- if $hub.enabled }}
+              HUB=$(cid "$HUB_CLIENT")
+              if [ -n "$HUB" ]; then
+                "$K" update "clients/${HUB}" -r "$REALM" \
+                  -s "secret=${HUB_SECRET}" \
+                  -s "redirectUris=[\"${HUB_REDIRECT}\"]" \
+                  -s "webOrigins=[\"${HUB_ORIGIN}\"]"
+                echo "[oilgas] ${HUB_CLIENT}: updated"
+              else
+                "$K" create clients -r "$REALM" \
+                  -s "clientId=${HUB_CLIENT}" \
+                  -s 'name=Developer Hub' \
+                  -s "secret=${HUB_SECRET}" \
+                  -s protocol=openid-connect \
+                  -s publicClient=false \
+                  -s standardFlowEnabled=true \
+                  -s directAccessGrantsEnabled=false \
+                  -s serviceAccountsEnabled=false \
+                  -s "redirectUris=[\"${HUB_REDIRECT}\"]" \
+                  -s "webOrigins=[\"${HUB_ORIGIN}\"]" \
+                  -s 'defaultClientScopes=["web-origins","acr","profile","roles","email"]'
+                echo "[oilgas] ${HUB_CLIENT}: created"
+              fi
+              {{- end }}
+              echo "[oilgas] realm ${REALM} reconciled"
+{{- end }}

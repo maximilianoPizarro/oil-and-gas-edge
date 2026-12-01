@@ -14,7 +14,12 @@ printf '%s\n' "$out" | grep -q 'signInPage: oidc'
 # The popup sign-in flow keeps state in a session. Without this key
 # /oidc/start answers 500 "authentication requires session support", which
 # looks like a Keycloak fault and is not one.
-printf '%s\n' "$out" | grep -q 'secret: ${BACKEND_SECRET}'
+#
+# Anchored to the session block on purpose. The subchart's own app-config
+# carries the same "secret: ${BACKEND_SECRET}" line under
+# backend.auth.externalAccess, so an unanchored grep over the whole render
+# stays green even with auth.session deleted outright.
+printf '%s\n' "$out" | grep -A1 '^      session:$' | grep -q '^        secret: \${BACKEND_SECRET}$'
 printf '%s\n' "$out" | grep -q 'clientSecret: ${KEYCLOAK_CLIENT_SECRET}'
 printf '%s\n' "$out" | grep -q 'name: KEYCLOAK_CLIENT_SECRET'
 printf '%s\n' "$out" | grep -q 'host: developer-hub.apps.example.com'

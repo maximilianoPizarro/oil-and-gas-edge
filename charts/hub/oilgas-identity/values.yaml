@@ -8,6 +8,18 @@ keycloak:
   namespace: keycloak
 
 realm:
+  # A realm import only ever creates. Everything below that changes after
+  # the realm exists is applied by this Job instead, because the import
+  # itself skips and reports success. See realm-reconcile.yaml.
+  reconcile:
+    enabled: true
+    # Carries kcadm. Same product as the running Keycloak.
+    image: registry.redhat.io/rhbk/keycloak-rhel9:26.6
+    # In-cluster Service of the Keycloak instance, HTTP port.
+    serviceName: keycloak
+    # Created by the Keycloak operator alongside the instance.
+    adminSecret: keycloak-initial-admin
+
   name: oilgas
   displayName: Oil and Gas
   # Public hostname of the HMI, without scheme. Used for redirect URIs.

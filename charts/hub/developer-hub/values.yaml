@@ -37,6 +37,9 @@ catalog:
     displayName: Oil and Gas Operators
 
 # Field sites, mirroring device-edge sites so the graph matches the VMs.
+# The kiosk is deliberately not here: entities from this list are tagged
+# device-edge/microshift and declared to consume the Gateway Network, and
+# none of that is true of a browser VM.
 sites:
   - name: wellpad-north
     title: Well Pad North
@@ -47,9 +50,6 @@ sites:
   - name: pipeline-segment
     title: Pipeline Segment
     description: Pipeline segment Device Edge site
-  - name: hmi-kiosk
-    title: HMI Kiosk
-    description: Firefox kiosk virtual machine that opens the control-room HMI
 
 # Hosts the catalog links point at. values-hub.yaml fills them in.
 links:

@@ -52,6 +52,21 @@ printf '%s\n' "$hub" | grep -q 'https://developer-hub.apps.example.com/api/auth/
 # Exactly the two places: the Secret the Hub reads, and the realm client.
 test "$(printf '%s\n' "$hub" | grep -c 's3cr3t-fixture')" -eq 2
 
+# A realm import only ever creates, so anything that has to converge on a
+# cluster whose realm already exists needs the reconcile Job. Without it the
+# Developer Hub client is simply absent and its login says "Client not
+# found", while the import Job reports Complete and Argo reports Healthy.
+printf '%s\n' "$hub" | grep -q 'argocd.argoproj.io/hook: PostSync'
+printf '%s\n' "$hub" | grep -q 'name: oilgas-realm-reconcile'
+printf '%s\n' "$hub" | grep -q 'pkce.code.challenge.method'
+noRec=$(helm template oilgas-identity "$root/charts/hub/oilgas-identity" \
+  --set realm.host=ignition.apps.example.com \
+  --set realm.reconcile.enabled=false)
+if printf '%s\n' "$noRec" | grep -q 'oilgas-realm-reconcile'; then
+  echo "realm.reconcile.enabled=false must render no Job" >&2
+  exit 1
+fi
+
 noHub=$(helm template oilgas-identity "$root/charts/hub/oilgas-identity" \
   --set realm.host=ignition.apps.example.com \
   --set realm.developerHub.enabled=false)

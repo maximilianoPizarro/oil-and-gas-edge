@@ -13,7 +13,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "-2"
 data:
   # One multi-document file. Relations between these entities are what the
-  # catalog graph draws; the kubernetes-id annotations are what the Topology
+  # catalog graph draws; the label-selector annotations are what the Topology
   # and Kubernetes tabs resolve to live workloads.
   oil-and-gas-edge.yaml: |
     apiVersion: backstage.io/v1alpha1
@@ -72,7 +72,11 @@ data:
       title: Control Room Gateway
       description: Ignition 8.3 Gateway on the hub. Terminates the HMI and accepts Gateway Network connections from every field site.
       annotations:
-        backstage.io/kubernetes-id: control-room
+        # A label selector, not kubernetes-id. Nothing in this pattern
+        # sets a backstage.io/kubernetes-id label on anything, so the id
+        # form matches zero resources and every Kubernetes and Topology
+        # tab renders empty while the entity itself still looks correct.
+        backstage.io/kubernetes-label-selector: app.kubernetes.io/instance=control-room
         backstage.io/kubernetes-namespace: ignition
       links:
         - url: {{ $v.links.ignition | quote }}
@@ -99,9 +103,9 @@ data:
     metadata:
       name: device-events
       title: Device Events Bridge
-      description: Reads site telemetry and publishes it to the Kafka topics that back the dashboards.
+      description: Publishes device events onto the Kafka topics that back the dashboards.
       annotations:
-        backstage.io/kubernetes-id: device-events
+        backstage.io/kubernetes-label-selector: app.kubernetes.io/name=device-events
         backstage.io/kubernetes-namespace: oilgas
       tags:
         - kafka
@@ -113,8 +117,6 @@ data:
       system: {{ $sys }}
       dependsOn:
         - resource:default/kafka-cluster
-      consumesApis:
-        - gateway-network
     ---
     apiVersion: backstage.io/v1alpha1
     kind: Component
@@ -123,7 +125,7 @@ data:
       title: Mock Device Registration
       description: Registers the Programmable Device Simulators in the control-room Gateway through the Ignition configuration API.
       annotations:
-        backstage.io/kubernetes-id: mock-devices
+        backstage.io/kubernetes-label-selector: app.kubernetes.io/name=mock-devices
         backstage.io/kubernetes-namespace: ignition
       tags:
         - simulator
@@ -146,7 +148,7 @@ data:
       title: {{ .title | quote }}
       description: {{ .description | quote }}
       annotations:
-        backstage.io/kubernetes-id: {{ .name }}
+        backstage.io/kubernetes-label-selector: oilgas.validatedpatterns.io/site={{ .name }}
         backstage.io/kubernetes-namespace: oilgas-edge
       tags:
         - device-edge
@@ -163,6 +165,25 @@ data:
         - resource:default/device-ca
     ---
     {{- end }}
+    apiVersion: backstage.io/v1alpha1
+    kind: Component
+    metadata:
+      name: hmi-kiosk
+      title: HMI Kiosk
+      description: Firefox kiosk virtual machine. It opens the control-room HMI and nothing else - no Ignition, and no Gateway Network connection.
+      annotations:
+        backstage.io/kubernetes-label-selector: oilgas.validatedpatterns.io/role=kiosk
+        backstage.io/kubernetes-namespace: oilgas-edge
+      tags:
+        - kiosk
+    spec:
+      type: workstation
+      lifecycle: production
+      owner: {{ $owner }}
+      system: {{ $sys }}
+      dependsOn:
+        - component:default/control-room
+    ---
     # ── Platform resources ──────────────────────────────────
     apiVersion: backstage.io/v1alpha1
     kind: Resource
@@ -171,7 +192,7 @@ data:
       title: Kafka (AMQ Streams)
       description: Dual-role Kafka cluster holding the site event topics.
       annotations:
-        backstage.io/kubernetes-id: oilgas
+        backstage.io/kubernetes-label-selector: strimzi.io/cluster=oilgas
         backstage.io/kubernetes-namespace: oilgas
       links:
         - url: {{ $v.links.kafkaConsole | quote }}
@@ -188,7 +209,7 @@ data:
       title: Connectivity Link Gateway
       description: Gateway API entry point for the HMI, with the TLS certificate and the Keycloak login policy attached.
       annotations:
-        backstage.io/kubernetes-id: oilgas-gateway
+        backstage.io/kubernetes-label-selector: gateway.networking.k8s.io/gateway-name=oilgas-gateway
         backstage.io/kubernetes-namespace: oilgas
     spec:
       type: gateway

@@ -196,6 +196,16 @@ clusterGroup:
       # one. Pin both copies, or a hard refresh rotates the password and
       # re-runs the realm import. Set realm.operatorUser.password to drop
       # these and keep the render deterministic instead.
+      # ignoreDifferences only hides the diff. Without this the sync still
+      # applies the rendered manifest, so a Secret that is regenerated at
+      # render time is rewritten on every sync no matter what is pinned
+      # above, and whatever already consumed the old value stops working.
+      syncPolicy:
+        automated: {}
+        retry:
+          limit: 20
+        syncOptions:
+          - RespectIgnoreDifferences=true
       ignoreDifferences:
         - group: ""
           kind: Secret
@@ -283,6 +293,16 @@ clusterGroup:
           value: "443"
         - name: ignition.gateway.publicAddress.autoDetect
           value: "false"
+      # ignoreDifferences only hides the diff. Without this the sync still
+      # applies the rendered manifest, so a Secret that is regenerated at
+      # render time is rewritten on every sync no matter what is pinned
+      # above, and whatever already consumed the old value stops working.
+      syncPolicy:
+        automated: {}
+        retry:
+          limit: 20
+        syncOptions:
+          - RespectIgnoreDifferences=true
       ignoreDifferences:
         - group: apps
           kind: StatefulSet
@@ -371,7 +391,25 @@ clusterGroup:
       # anyway, and the Hub then cannot reach its own database until the
       # volume is recreated. To take this out of play for good, point
       # postgresql.auth at an existing Secret you control.
+      # ignoreDifferences only hides the diff. Without this the sync still
+      # applies the rendered manifest, so a Secret that is regenerated at
+      # render time is rewritten on every sync no matter what is pinned
+      # above, and whatever already consumed the old value stops working.
+      syncPolicy:
+        automated: {}
+        retry:
+          limit: 20
+        syncOptions:
+          - RespectIgnoreDifferences=true
       ignoreDifferences:
+        # BACKEND_SECRET, which signs the sign-in session. Regenerated at
+        # render time like the database password, so without this every
+        # sync silently logs everyone out.
+        - group: ""
+          kind: Secret
+          name: developer-hub-auth
+          jsonPointers:
+            - /data
         - group: ""
           kind: Secret
           name: developer-hub-postgresql
@@ -426,6 +464,16 @@ clusterGroup:
           value: "false"
         - name: kiosk.hmiUrl
           value: 'https://ignition.{{ .Values.global.localClusterDomain }}'
+      # ignoreDifferences only hides the diff. Without this the sync still
+      # applies the rendered manifest, so a Secret that is regenerated at
+      # render time is rewritten on every sync no matter what is pinned
+      # above, and whatever already consumed the old value stops working.
+      syncPolicy:
+        automated: {}
+        retry:
+          limit: 20
+        syncOptions:
+          - RespectIgnoreDifferences=true
       ignoreDifferences:
         - group: kubevirt.io
           kind: VirtualMachine
