@@ -448,7 +448,7 @@ docs/sizing.md</code></pre>
     <h3>Dispositivos de campo</h3>
     <p>
       Un ClusterIssuer dedicado, <code>oilgas-device-ca</code>, emite un certificado <code>client auth</code> por sitio
-      con clave ECDSA P-256. External Secrets empuja cada uno a Vault en <code>oilgas/devices/&lt;sitio&gt;</code> y un
+      con clave ECDSA P-256. External Secrets empuja cada uno a Vault en <code>pushsecrets/oilgas/devices/&lt;sitio&gt;</code> y un
       ExternalSecret lo proyecta de vuelta a <code>oilgas-edge</code>, donde cloud-init puede leerlo. El intervalo de
       refresco es de una hora.
     </p>

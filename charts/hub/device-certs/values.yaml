@@ -8,7 +8,8 @@ vault:
   secretStore: vault-backend
   secretStoreKind: ClusterSecretStore
   # KV path inside the store. The store's mount is already "secret".
-  pathPrefix: oilgas/devices
+  # The hub role may write only under pushsecrets/. oilgas/devices is denied.
+  pathPrefix: pushsecrets/oilgas/devices
 
 edge:
   namespace: oilgas-edge

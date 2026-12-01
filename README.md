@@ -134,7 +134,7 @@ Three planes:
 
 - Operators: TLSPolicy on the Gateway, plus the `oilgas` realm for the HMI.
 - Ignition gateways: issuer `oilgas-gan-issuer`.
-- Field devices: ClusterIssuer `oilgas-device-ca`, one client certificate per site, stored in Vault at `oilgas/devices/<site>` and projected back to `oilgas-edge`.
+- Field devices: ClusterIssuer `oilgas-device-ca`, one client certificate per site, stored in Vault at `pushsecrets/oilgas/devices/<site>` and projected back to `oilgas-edge`.
 
 The lab issuer created by `cert-manager-config` is named `letsencrypt-prod` even though ACME is disabled. It is the self-signed CA from that chart.
 

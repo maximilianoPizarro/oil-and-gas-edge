@@ -35,4 +35,13 @@ if printf '%s\n' "$empty" | grep -q '^[[:space:]]*http:'; then
   echo "empty image URL must clone the DataSource, not import over HTTP" >&2
   exit 1
 fi
+# WaitForFirstConsumer storage plus a later sync wave for the VM is a
+# deadlock: CDI waits for a pod to mount the volume, Argo waits for the
+# volume to go healthy before creating that pod, and no virtual machine is
+# ever created. Three sites here because the kiosk is off in this render.
+test "$(printf '%s
+' "$empty" | grep -c 'storage.bind.immediate.requested: \"true\"')" -eq 3
+test "$(printf '%s
+' "$out" | grep -c 'storage.bind.immediate.requested: \"true\"')" -eq 3
+
 echo "render-device-edge: ok"

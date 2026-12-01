@@ -34,6 +34,12 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "2"
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    # The default storage class binds WaitForFirstConsumer, so CDI leaves
+    # the volume PendingPopulation until a pod mounts it. The only pod that
+    # ever would is the VM in a later wave, and Argo will not start that
+    # wave until this one is healthy, so the two wait on each other for
+    # ever and no virtual machine is created. Ask CDI to populate now.
+    cdi.kubevirt.io/storage.bind.immediate.requested: "true"
 spec:
   {{- include "device-edge.diskSource" (dict "imageURL" $imageURL "dataSource" $root.Values.rhelImage.dataSource) | nindent 2 }}
   pvc:
@@ -60,6 +66,12 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "2"
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    # The default storage class binds WaitForFirstConsumer, so CDI leaves
+    # the volume PendingPopulation until a pod mounts it. The only pod that
+    # ever would is the VM in a later wave, and Argo will not start that
+    # wave until this one is healthy, so the two wait on each other for
+    # ever and no virtual machine is created. Ask CDI to populate now.
+    cdi.kubevirt.io/storage.bind.immediate.requested: "true"
 spec:
   {{- include "device-edge.diskSource" (dict "imageURL" $imageURL "dataSource" .Values.rhelImage.dataSource) | nindent 2 }}
   pvc:
