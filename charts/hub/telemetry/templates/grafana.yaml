@@ -100,6 +100,10 @@ metadata:
     argocd.argoproj.io/sync-wave: "1"
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
+  # Fixed, so the dashboard can name it directly. Left out, the operator
+  # generates one and every panel that references the datasource by uid
+  # reports it missing.
+  uid: {{ .Values.grafana.datasourceUID | quote }}
   instanceSelector:
     matchLabels:
       dashboards: {{ .Values.grafana.instanceSelector.dashboards }}

@@ -12,9 +12,10 @@ grafana:
   name: oil-and-gas-edge
   instanceSelector:
     dashboards: grafana-observability
-  # Grafana name of the datasource the dashboard's ${DS_PROMETHEUS} input
-  # resolves to. Must match grafana.instance's datasource below.
-  datasourceName: Thanos
+  # The dashboard panels carry a datasource uid, not a name, so this is the
+  # uid the GrafanaDatasource is created with and the one the panels
+  # reference. Keeping it fixed is what makes the two match.
+  datasourceUID: oilgas-thanos
 
   instance:
     # Set false on a cluster that already runs a Grafana carrying the
