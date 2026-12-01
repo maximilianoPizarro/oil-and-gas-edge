@@ -154,7 +154,8 @@
     <a href="#gateway-network">Gateway Network</a>
     <a href="#certificates">Certificates</a>
     <a href="#events">Events</a>
-    <a href="#install">Install</a>
+    <a href="#consoles">Consoles</a>
+      <a href="#install">Install</a>
     <a href="#verify">Verify</a>
     <a href="https://github.com/maximilianoPizarro/oil-and-gas-edge">GitHub</a>
   </div>
@@ -298,7 +299,11 @@
         <tr><td><code>oilgas</code></td><td>this pattern</td><td>Gateway, TLSPolicy, HTTPRoute, AuthPolicy, Kafka, device certificates, telemetry</td></tr>
         <tr><td><code>oilgas-edge</code></td><td>this pattern</td><td>Field VMs, kiosk VM, cloud-init Secrets, projected device certificates</td></tr>
         <tr><td><code>cert-manager</code></td><td>the cluster template</td><td>ClusterIssuer configuration pulled from <code>rhbk-cert</code></td></tr>
-        <tr><td><code>rhbk-operator</code></td><td>the cluster template</td><td>Existing Keycloak CR <code>rhbk</code>, plus the imported <code>oilgas</code> realm</td></tr>
+        <tr><td><code>keycloak</code></td><td>the cluster template</td><td>Existing Keycloak CR, plus the imported <code>oilgas</code> realm and the realm reconcile Job</td></tr>
+        <tr><td><code>vault</code></td><td>this pattern</td><td>Hashicorp Vault, the secret backend every ExternalSecret resolves against</td></tr>
+        <tr><td><code>external-secrets</code></td><td>this pattern</td><td><code>ExternalSecretsConfig</code> and the <code>vault-backend</code> ClusterSecretStore</td></tr>
+        <tr><td><code>developer-hub</code></td><td>this pattern</td><td>Developer Hub, its PostgreSQL, the architecture catalog</td></tr>
+        <tr><td><code>tempo</code></td><td>this pattern</td><td>TempoMonolithic and the OpenTelemetry collector</td></tr>
       </tbody>
     </table>
     </div>
@@ -323,37 +328,52 @@ docs/sizing.md</code></pre>
   <section id="applications">
     <h2>Applications and sync order</h2>
     <p>
-      Argo CD applies the charts in sync-wave order. The order is not cosmetic: <code>device-edge</code> renders
-      cloud-init by reading Secrets that earlier waves create, so it has to come last.
+      Argo CD applies the charts in sync-wave order. The order is not cosmetic: <code>oilgas-gateway</code>
+      routes to a Service <code>control-room</code> owns, and <code>developer-hub</code> reads an OIDC client
+      secret <code>oilgas-identity</code> writes. Note that the wave belongs in <code>annotations</code> on the
+      application: the <code>clustergroup</code> chart has no <code>syncWave</code> key, so a wave written that
+      way is silently ignored and every application is created at once.
     </p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Wave</th><th>Application</th><th>Namespace</th><th>What it does</th></tr></thead>
       <tbody>
+        <tr><td><code>1</code></td><td><strong>vault</strong></td><td><code>vault</code></td><td>Hashicorp Vault. The <code>clustergroup</code> chart does not install it, and every ExternalSecret here resolves against it.</td></tr>
+        <tr><td><code>2</code></td><td><strong>openshift-external-secrets</strong></td><td><code>external-secrets</code></td><td><code>ExternalSecretsConfig</code> plus the <code>vault-backend</code> ClusterSecretStore. The operator ships neither, so without this no controller runs.</td></tr>
         <tr><td><code>5</code></td><td><strong>cert-manager-config</strong></td><td><code>cert-manager</code></td><td>Pulled from <a href="https://github.com/maximilianoPizarro/rhbk-cert">rhbk-cert</a> with ACME off and self-signed on. Creates the lab CA.</td></tr>
-        <tr><td><code>6</code></td><td><strong>oilgas-identity</strong></td><td><code>rhbk-operator</code></td><td>KeycloakRealmImport for realm <code>oilgas</code> and public client <code>ignition-hmi</code>.</td></tr>
+        <tr><td><code>6</code></td><td><strong>oilgas-identity</strong></td><td><code>keycloak</code></td><td>Realm <code>oilgas</code>, client <code>ignition-hmi</code>, the confidential <code>developer-hub</code> client, and the Job that converges the realm after the first import.</td></tr>
         <tr><td><code>7</code></td><td><strong>device-certs</strong></td><td><code>oilgas</code></td><td>ClusterIssuer <code>oilgas-device-ca</code>, one Certificate per site, PushSecret to Vault, ExternalSecret back to the edge.</td></tr>
-        <tr><td><code>8</code></td><td><strong>oilgas-gateway</strong></td><td><code>oilgas</code></td><td>Istio Gateway, TLSPolicy, HTTPRoute and the <code>oilgas-login</code> OIDCPolicy.</td></tr>
-        <tr><td><code>9</code></td><td><strong>kafka</strong></td><td><code>oilgas</code></td><td>Single-node KRaft cluster <code>oilgas</code> on Kafka 4.1.0, four topics, JMX ServiceMonitor.</td></tr>
+        <tr><td><code>9</code></td><td><strong>kafka</strong></td><td><code>oilgas</code></td><td>Single-node KRaft cluster <code>oilgas</code>, four topics, JMX ServiceMonitor.</td></tr>
         <tr><td><code>10</code></td><td><strong>control-room</strong></td><td><code>ignition</code></td><td>Ignition 8.3 Standard, SCC <code>ignition</code>, GAN Service <code>:8060</code>, HTTP Service <code>:8088</code>.</td></tr>
+        <tr><td><code>11</code></td><td><strong>oilgas-gateway</strong></td><td><code>oilgas</code></td><td>Istio Gateway, TLSPolicy, HTTPRoutes, the <code>oilgas-login</code> OIDCPolicy, and the passthrough Route that publishes the Gateway on the <code>*.apps</code> wildcard. After control-room, whose Service it routes to.</td></tr>
+        <tr><td><code>12</code></td><td><strong>kafka-console</strong></td><td><code>oilgas</code></td><td>Streams console for the <code>oilgas</code> cluster.</td></tr>
         <tr><td><code>15</code></td><td><strong>mock-devices</strong></td><td><code>ignition</code></td><td>Job that POSTs three Programmable Device Simulators to the configuration API.</td></tr>
         <tr><td><code>16</code></td><td><strong>device-events</strong></td><td><code>oilgas</code></td><td>Publisher that writes a sample every 5 s to the per-site topics and to <code>oilgas.devices.events</code>.</td></tr>
-        <tr><td><code>17</code></td><td><strong>telemetry</strong></td><td><code>oilgas</code></td><td>Istio Telemetry for <code>ignition</code> and <code>oilgas</code>, plus the GrafanaDashboard.</td></tr>
+        <tr><td><code>17</code></td><td><strong>telemetry</strong></td><td><code>oilgas</code></td><td>Istio Telemetry, the Grafana instance and its Thanos datasource, and the dashboard.</td></tr>
+        <tr><td><code>18</code></td><td><strong>mesh-console</strong></td><td><code>openshift-operators</code></td><td>OpenShift Service Mesh console plugin.</td></tr>
+        <tr><td><code>19</code></td><td><strong>tracing</strong></td><td><code>tempo</code></td><td>TempoMonolithic, Kiali, the OpenTelemetry collector, the Istio scrape config, the ambient mesh enrolment and the console Traces plugin.</td></tr>
         <tr><td><code>20</code></td><td><strong>device-edge</strong></td><td><code>oilgas-edge</code></td><td>Three field VMs with MicroShift cloud-init, plus the Firefox kiosk VM.</td></tr>
+        <tr><td><code>21</code></td><td><strong>developer-hub</strong></td><td><code>developer-hub</code></td><td>Red Hat Developer Hub 2.1: the architecture catalog, the Topology view, and Keycloak federated login.</td></tr>
+        <tr><td><code>22</code></td><td><strong>console-links</strong></td><td><code>oilgas</code></td><td>Application menu entries in the OpenShift console, one per entry point.</td></tr>
       </tbody>
     </table>
     </div>
 
     <h3>Operator subscriptions</h3>
     <p>
-      Kafka is the only operator this pattern subscribes, because it is the only one the Field Content template
-      does not already provide.
+      These are the operators the Field Content template does not already provide, or installs without the
+      custom resource that makes them do anything.
     </p>
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Operator</th><th>Namespace</th><th>Channel</th><th>Source</th></tr></thead>
+      <thead><tr><th>Operator</th><th>Namespace</th><th>Why</th></tr></thead>
       <tbody>
-        <tr><td><strong>AMQ Streams</strong></td><td><code>openshift-operators</code></td><td><code>stable</code></td><td><code>redhat-operators</code></td></tr>
+        <tr><td><strong>AMQ Streams</strong></td><td><code>openshift-operators</code></td><td>Kafka.</td></tr>
+        <tr><td><strong>AMQ Streams Console</strong></td><td><code>openshift-operators</code></td><td>The Streams console for the <code>oilgas</code> cluster.</td></tr>
+        <tr><td><strong>Kiali</strong></td><td><code>openshift-operators</code></td><td>Mesh graph. Drop it on a cluster that already runs Kiali.</td></tr>
+        <tr><td><strong>Tempo</strong></td><td><code>openshift-operators</code></td><td>Trace storage. Drop it on a cluster that already runs Tempo.</td></tr>
+        <tr><td><strong>OpenTelemetry</strong></td><td><code>openshift-operators</code></td><td>The collector that forwards Istio spans into a multi-tenant Tempo.</td></tr>
+        <tr><td><strong>Cluster Observability</strong></td><td><code>openshift-cluster-observability-operator</code></td><td>Owns the console <strong>Observe &rsaquo; Traces</strong> page. A healthy Tempo does not create that page on its own.</td></tr>
       </tbody>
     </table>
     </div>
@@ -579,6 +599,75 @@ oc get externalsecret -n oilgas-edge</code></pre>
     </p>
   </section>
 
+  <section id="consoles">
+    <h2>Consoles and the architecture view</h2>
+    <p>
+      The OpenShift console application menu carries one entry per place an operator opens, grouped under
+      <strong>Oil and Gas Edge</strong>. Each icon is the product mark already vendored for the figures,
+      embedded in the <code>ConsoleLink</code> as a data URI rather than fetched, so the menu also renders on a
+      cluster with no outbound access.
+    </p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Entry</th><th>Host</th><th>Login</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Ignition HMI</strong></td><td><code>ignition.&lt;domain&gt;</code></td><td>Keycloak realm <code>oilgas</code>, then Ignition's own <code>admin</code> for the Gateway console</td></tr>
+        <tr><td><strong>Developer Hub</strong></td><td><code>developer-hub.&lt;domain&gt;</code></td><td>Keycloak realm <code>oilgas</code>, same user as the HMI</td></tr>
+        <tr><td><strong>Grafana</strong></td><td><code>grafana.&lt;domain&gt;</code></td><td>Anonymous Viewer, or the Grafana admin</td></tr>
+        <tr><td><strong>Streams Console</strong></td><td><code>kafka-console.&lt;domain&gt;</code></td><td>OpenShift login</td></tr>
+        <tr><td><strong>Keycloak</strong></td><td><code>sso.&lt;domain&gt;</code></td><td>Keycloak master admin</td></tr>
+        <tr><td><strong>Service Mesh</strong></td><td><code>kiali-istio-system.&lt;domain&gt;</code></td><td>OpenShift login</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>
+      <code>bash scripts/credentials.sh</code> prints all of these with their passwords, read from Secrets at
+      run time. Nothing is stored in git.
+    </p>
+
+    <h3>Developer Hub</h3>
+    <p>
+      Red Hat Developer Hub 2.1 is the architecture view: the catalog graph for how the parts relate, and the
+      Topology plugin for what is actually running behind each one. The catalog ships as a static file
+      location, so the graph is populated on the first start without the Hub reaching any git forge. It holds
+      a domain, a system, the control room, the event bridge, the registration job, the four field machines,
+      the platform resources they depend on, and the three APIs between them.
+    </p>
+    <p>
+      Login is federated to the same realm as the HMI, so one Keycloak account opens both. The
+      <code>oilgas-identity</code> chart owns that client secret and writes the identical value into the realm
+      import and into the Hub's namespace, so the two ends of the handshake cannot drift apart. The catalog
+      also ships the <code>User</code> entity the OIDC sign-in resolver matches on; without it the browser
+      returns from Keycloak and the sign-in fails with nothing pointing at the missing entity.
+    </p>
+    <p>
+      Components carry <code>backstage.io/kubernetes-label-selector</code>, not
+      <code>backstage.io/kubernetes-id</code>. Nothing in this pattern sets a <code>kubernetes-id</code> label,
+      so the id form matches zero resources and every Kubernetes and Topology tab renders empty while the
+      entity itself still looks correct.
+    </p>
+
+    <h3>Metrics, traces and the mesh graph</h3>
+    <p>
+      An Istio install enrols no namespace by itself. Until <code>ignition</code> and <code>oilgas</code> are
+      labelled for ambient the only workload in the mesh is the Gateway: the proxy reports zero
+      <code>istio_requests_total</code>, the Kiali graph can only draw an edge into the cluster, and the
+      golden-signal panels have nothing to plot. ztunnel alone is L4, so each namespace also gets a waypoint —
+      the metric all three views are built on comes from an L7 proxy.
+    </p>
+    <p>
+      Kiali ships no Prometheus of its own, so it reads the cluster monitoring stack through the Thanos
+      querier with its own token, and the <code>tracing</code> chart turns on user workload monitoring and adds
+      the istiod and proxy scrapes. Without a metrics store the graph only says <em>Metrics are disabled</em>.
+    </p>
+    <p>
+      The console <strong>Observe &rsaquo; Traces</strong> page lists only multi-tenant Tempo instances, so the
+      instance runs with <code>multitenancy.mode: openshift</code>. That puts an authenticating gateway in
+      front of it, and the Istio OpenTelemetry provider sends neither a token nor a tenant header, so Istio
+      writes plain OTLP to a collector that forwards authenticated, tenant-tagged spans.
+    </p>
+  </section>
+
   <section id="install">
     <h2>Install</h2>
     <p>Confirm the cluster domain and the secret store before anything else:</p>
@@ -591,12 +680,26 @@ oc get clustersecretstore</code></pre>
 
     <h3>Check the cluster before installing</h3>
     <p>
-      <code>oilgas-identity</code> imports the realm into the Keycloak CR from its values
-      (<code>rhbk</code> in <code>rhbk-operator</code>). If that CR is absent and <code>keycloak/keycloak</code>
-      exists, the chart uses that one. <code>oilgas-gateway</code> reads a Route named <code>keycloak</code>,
-      or one whose Service is <code>keycloak</code>, in those namespaces and uses that host as
-      <code>oidc.issuerURL</code>. The value in <code>values-hub.yaml</code> is only the fallback when the
-      render cannot see a Route. A host with no Route returns the OpenShift "Application is not available" page.
+      Cluster facts live in <code>values-hub.yaml</code>, not in the charts. Argo CD renders Helm with no
+      cluster connection, so the Helm <code>lookup</code> function always returns nothing there; a chart that
+      decides a namespace or a URL that way takes its fallback branch on the cluster while still reporting
+      Synced and Healthy. <code>scripts/preflight.sh</code> is what compares those values against the live
+      cluster. Run it first and fix what it reports.
+    </p>
+    <pre><code>bash scripts/preflight.sh</code></pre>
+    <p>
+      It checks the things that have silently broken an install here: a namespace with two OperatorGroups,
+      which stops OLM reconciling that operator and can leave GitOps itself unable to manage cluster-scoped
+      resources; whether GitOps has cluster-scoped access at all; whether a secrets backend exists; and
+      whether <code>oilgas-identity</code> and <code>oilgas-gateway</code> point at the Keycloak CR and Route
+      this cluster actually has. <code>--fix</code> removes duplicate OperatorGroups.
+    </p>
+    <p>
+      A realm import only ever creates. Keycloak logs <code>Realm 'oilgas' already exists. Import skipped</code>
+      and stops, so on a cluster whose realm predates a change, that change never lands while the Job still
+      reports Complete and Argo CD still reports Healthy. The <code>oilgas-realm-reconcile</code> Job converges
+      the pieces that have to stay correct — the HMI client's PKCE setting and the Developer Hub client — on
+      every sync.
     </p>
     <p>
       The realm import includes user <code>operator</code>. The password is generated on the first sync and
@@ -621,8 +724,9 @@ oc get clustersecretstore</code></pre>
 cd oil-and-gas-edge
 cp values-secret.yaml.template ~/values-secret-oil-and-gas-edge.yaml
 
-# rhel-guest-image.url is optional. Empty clones the cluster DataSource rhel9.
-# Store ignition-api.token after the control-room Gateway is commissioned.
+# ignition-api.token is the only prompt. Store it after the control-room
+# Gateway is commissioned; device-certs and mock-devices stay Degraded
+# until the secrets are in Vault.
 ./pattern.sh make install</code></pre>
 
     <h3>Secrets</h3>
@@ -632,7 +736,6 @@ cp values-secret.yaml.template ~/values-secret-oil-and-gas-edge.yaml
       <tbody>
         <tr><td><code>ignition-admin</code></td><td><code>gateway-admin-password</code></td><td>generate</td><td>Control-room Gateway admin login</td></tr>
         <tr><td><code>ignition-api</code></td><td><code>token</code></td><td>prompt</td><td>Simulator registration against the configuration API</td></tr>
-        <tr><td><code>rhel-guest-image</code></td><td><code>url</code></td><td>prompt</td><td>Optional HTTP disk. Empty uses DataSource <code>rhel9</code></td></tr>
         <tr><td><code>keycloak-initial-admin</code></td><td><code>username</code>, <code>password</code></td><td>generate</td><td>Only if you uncomment the <code>rhbk-cert</code> application</td></tr>
         <tr><td><code>keycloak-db-secret</code></td><td><code>username</code>, <code>password</code></td><td>generate</td><td>Only if you uncomment the <code>rhbk-cert</code> application</td></tr>
       </tbody>
@@ -744,13 +847,66 @@ curl -sk https://&lt;keycloak-route-host&gt;/realms/oilgas/.well-known/openid-co
       <code>oilgas-gateway</code>. A <code>helm upgrade --reuse-values</code> does not pick up new chart defaults.
     </p>
 
+    <h3>The HMI answers 503, or the login loops</h3>
+    <p>
+      A <code>HTTP/1.0 503</code> with an HTML body is the OpenShift router, not Envoy. The Gateway's Service
+      is a LoadBalancer, so it answers on its own load balancer hostname, while
+      <code>ignition.&lt;domain&gt;</code> resolves through the <code>*.apps</code> wildcard to the router.
+      Without the passthrough Route the router has no backend for that host. The Gateway, both HTTPRoutes,
+      the TLSPolicy and the OIDCPolicy all still read Accepted.
+    </p>
+    <pre><code>oc get route -n oilgas oilgas-gateway
+oc get svc -n oilgas oilgas-gateway-istio</code></pre>
+    <p>
+      A login that bounces between the gateway and Keycloak with
+      <code>Missing parameter: code_challenge_method</code> means the <code>ignition-hmi</code> client requires
+      PKCE. The Connectivity Link OIDCPolicy builds its authorization request without a
+      <code>code_challenge</code>, so the client must not declare
+      <code>pkce.code.challenge.method</code>. The realm reconcile Job clears it.
+    </p>
+
+    <h3>Developer Hub says Client not found, or its sign-in returns 500</h3>
+    <p>
+      <em>Client not found</em> means the realm predates the <code>developer-hub</code> client and the import
+      skipped. Check that the reconcile Job ran:
+    </p>
+    <pre><code>oc logs -n keycloak job/oilgas-realm-reconcile</code></pre>
+    <p>
+      <code>authentication requires session support</code> on <code>/oidc/start</code> means
+      <code>auth.session.secret</code> is missing from the app-config. Note that this chart's app-config is a
+      subPath mount, which kubelet never refreshes, so a change to it needs the Deployment rolled.
+    </p>
+
+    <h3>Grafana panels say DS_PROMETHEUS not found</h3>
+    <p>
+      The dashboard JSON names its datasource <code>${DS_PROMETHEUS}</code>, the input Grafana writes on
+      export, and nothing defines that input on import. The <code>GrafanaDashboard</code> maps it to the
+      Thanos datasource; if you replace the dashboard, keep the mapping.
+    </p>
+
+    <h3>A pinned Secret keeps changing</h3>
+    <p>
+      <code>ignoreDifferences</code> only hides the diff. Without
+      <code>syncOptions: RespectIgnoreDifferences=true</code> the sync still applies the rendered manifest, so
+      a Secret generated at render time is rewritten on every sync and whatever already consumed the old value
+      stops working — the Hub's database password and the Keycloak client secret both behave this way.
+    </p>
+
     <h3>The VirtualMachine list is empty</h3>
     <p>
       <code>device-edge</code> is the application that creates <code>wellpad-north</code>,
       <code>compressor-station</code>, <code>pipeline-segment</code> and <code>hmi-kiosk</code> in
       <code>oilgas-edge</code>. Until it is installed, the console at
-      <code>kubevirt.io~v1~VirtualMachine</code> is empty. An empty <code>rhel-guest-image.url</code> clones
-      DataSource <code>rhel9</code>. Do not commit a filled URL.
+      <code>kubevirt.io~v1~VirtualMachine</code> is empty. An empty <code>rhelImage.url</code> clones
+      DataSource <code>rhel9</code>, which is the default.
+    </p>
+    <p>
+      If the DataVolumes sit at <code>PendingPopulation</code> and their PVCs stay <code>Pending</code>, the
+      storage class binds <code>WaitForFirstConsumer</code> and the two sides are waiting on each other: CDI
+      waits for a pod to mount the volume, and Argo CD will not create that pod until the volume is healthy.
+      The DataVolumes carry
+      <code>cdi.kubevirt.io/storage.bind.immediate.requested: "true"</code> to break it. The application
+      reports only that it is waiting for a DataVolume, so nothing points at the cycle.
     </p>
     <p>
       If the four VMs exist and stay <code>ErrorUnschedulable</code> with
