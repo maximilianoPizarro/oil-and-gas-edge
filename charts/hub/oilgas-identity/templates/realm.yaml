@@ -60,6 +60,23 @@ type: Opaque
 stringData:
   client-secret: {{ $hubSecret | quote }}
 ---
+# The same value beside Keycloak. A pod only mounts Secrets from its own
+# namespace, and the reconcile Job runs here, so it cannot read the copy
+# above in the Hub's namespace.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $hub.secretName }}
+  namespace: {{ $kcNs }}
+  labels:
+    app.kubernetes.io/name: oilgas-identity
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+type: Opaque
+stringData:
+  client-secret: {{ $hubSecret | quote }}
+---
 {{- end }}
 {{- if $user.enabled }}
 apiVersion: v1

@@ -12,6 +12,9 @@ grafana:
   name: oil-and-gas-edge
   instanceSelector:
     dashboards: grafana-observability
+  # Grafana name of the datasource the dashboard's ${DS_PROMETHEUS} input
+  # resolves to. Must match grafana.instance's datasource below.
+  datasourceName: Thanos
 
   instance:
     # Set false on a cluster that already runs a Grafana carrying the

@@ -49,8 +49,10 @@ printf '%s\n' "$hub" | grep -q 'name: developer-hub-oidc'
 printf '%s\n' "$hub" | grep -q 'client-secret: "s3cr3t-fixture"'
 printf '%s\n' "$hub" | grep -q 'secret: "s3cr3t-fixture"'
 printf '%s\n' "$hub" | grep -q 'https://developer-hub.apps.example.com/api/auth/oidc/handler/frame'
-# Exactly the two places: the Secret the Hub reads, and the realm client.
-test "$(printf '%s\n' "$hub" | grep -c 's3cr3t-fixture')" -eq 2
+# Exactly three: the Secret the Hub reads, the copy beside Keycloak that
+# the reconcile Job mounts, and the client entry in the realm itself. All
+# three have to carry the same bytes or the OIDC handshake fails.
+test "$(printf '%s\n' "$hub" | grep -c 's3cr3t-fixture')" -eq 3
 
 # A realm import only ever creates, so anything that has to converge on a
 # cluster whose realm already exists needs the reconcile Job. Without it the

@@ -217,6 +217,13 @@ clusterGroup:
           name: developer-hub-oidc
           jsonPointers:
             - /data
+        # Second copy, beside Keycloak, for the reconcile Job to mount.
+        - group: ""
+          kind: Secret
+          name: developer-hub-oidc
+          namespace: keycloak
+          jsonPointers:
+            - /data
         - group: k8s.keycloak.org
           kind: KeycloakRealmImport
           name: oilgas

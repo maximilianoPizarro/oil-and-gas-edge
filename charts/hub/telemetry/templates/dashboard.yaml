@@ -13,6 +13,14 @@ spec:
   instanceSelector:
     matchLabels:
       dashboards: {{ .Values.grafana.instanceSelector.dashboards }}
+  # The panels below reference their datasource as ${DS_PROMETHEUS}, the
+  # input name Grafana writes when a dashboard is exported. Nothing defines
+  # that input on import, so without this mapping every panel renders
+  # "Datasource ${DS_PROMETHEUS} was not found" while the dashboard itself
+  # loads and the GrafanaDashboard reports no error.
+  datasources:
+    - inputName: DS_PROMETHEUS
+      datasourceName: {{ .Values.grafana.datasourceName | quote }}
   json: |
     {
       "title": "Oil and Gas Edge",
