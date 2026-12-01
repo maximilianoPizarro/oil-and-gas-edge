@@ -9,6 +9,17 @@ tempo:
   otlpPort: 4317
   queryPort: 3200
 
+  multitenancy:
+    # Required by the console's Observe > Traces page, which lists only
+    # multi-tenant instances. Turning this on makes the operator front the
+    # instance with a tempo-<name>-gateway, so check the endpoints above
+    # still match after the operator reconciles.
+    enabled: true
+    tenantName: oilgas
+    # Fixed on purpose. The tenant id is part of the storage layout, so a
+    # value that changes between renders orphans everything already written.
+    tenantId: 2b8a1c74-6d3f-4f0a-9c5e-7a1e3d9b4f62
+
 istio:
   name: default
   namespace: istio-system
@@ -17,6 +28,24 @@ istio:
 kiali:
   name: kiali
   namespace: istio-system
+
+# Puts the application namespaces into the ambient mesh. Nothing about an
+# Istio install enrols a namespace on its own, so without this the control
+# room and the Kafka side of the pattern produce no Istio telemetry at all:
+# the Kiali graph shows only the Gateway, the golden-signal panels stay
+# empty, and the Telemetry CR has no workload to sample traces from.
+meshEnrollment:
+  enabled: true
+  # ztunnel captures L4. istio_requests_total and HTTP spans need an L7
+  # proxy, which in ambient is a waypoint. One per namespace that has
+  # workloads worth seeing in the graph.
+  waypoints:
+    - name: ignition-waypoint
+      namespace: ignition
+      waypointFor: service
+    - name: oilgas-waypoint
+      namespace: oilgas
+      waypointFor: service
 
 # Console Observe pages, served by the Cluster Observability Operator.
 consolePlugins:

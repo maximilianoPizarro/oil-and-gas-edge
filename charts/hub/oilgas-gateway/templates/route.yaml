@@ -1,0 +1,35 @@
+{{- if .Values.route.enabled }}
+# The Gateway's own Service is a LoadBalancer, so on a cloud cluster it answers
+# on an ELB hostname. The operator URL this pattern publishes is
+# ignition.<cluster domain>, which the *.apps wildcard resolves to the
+# OpenShift router instead. With no Route for that host the router has nothing
+# to send it to and answers its own HTTP/1.0 503, while the Gateway behind the
+# ELB is perfectly healthy and would have served the request. Nothing in the
+# Gateway, HTTPRoute or policy status shows this: they are all Accepted.
+#
+# Passthrough, not edge: the Gateway terminates TLS itself with the
+# certificate TLSPolicy issues, and the listener selects on SNI, so the
+# router has to hand the connection over untouched.
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: {{ .Values.gateway.name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: oilgas-gateway
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  host: {{ .Values.gateway.hostname | quote }}
+  to:
+    kind: Service
+    name: {{ printf "%s-istio" .Values.gateway.name }}
+    weight: 100
+  port:
+    targetPort: {{ .Values.route.targetPort }}
+  tls:
+    termination: passthrough
+    insecureEdgeTerminationPolicy: Redirect
+  wildcardPolicy: None
+{{- end }}

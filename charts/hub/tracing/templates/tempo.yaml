@@ -19,6 +19,21 @@ metadata:
     argocd.argoproj.io/sync-wave: "2"
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
+  {{- if .Values.tempo.multitenancy.enabled }}
+  # The console's Observe > Traces page lists only multi-tenant instances and
+  # says so outright: "Instances without multi-tenancy are not supported."
+  # openshift mode makes the read path authenticate with the viewer's own
+  # OpenShift token, which is what lets the console query it at all.
+  multitenancy:
+    enabled: true
+    mode: openshift
+    authentication:
+      - tenantName: {{ .Values.tempo.multitenancy.tenantName }}
+        # Fixed, not generated: the tenant id is part of the storage layout,
+        # so a value that changes between renders orphans the traces already
+        # written under the previous one.
+        tenantId: {{ .Values.tempo.multitenancy.tenantId | quote }}
+  {{- end }}
   storage:
     traces:
       backend: memory

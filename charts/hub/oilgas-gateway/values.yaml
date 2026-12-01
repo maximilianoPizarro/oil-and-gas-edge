@@ -5,6 +5,17 @@ gateway:
   tlsSecretName: oilgas-gateway-tls
   gatewayClassName: istio
 
+# Publishes the Gateway on the cluster's *.apps wildcard, which is where the
+# operator URL actually points. Without it the hostname resolves to the
+# OpenShift router, which has no backend for it and answers 503 while the
+# Gateway itself is healthy behind its load balancer.
+route:
+  # Set false where DNS for gateway.hostname points at the Gateway's own
+  # load balancer rather than at the router.
+  enabled: true
+  # Port name on the <gateway>-istio Service that carries TLS.
+  targetPort: https
+
 tlsPolicy:
   duration: 2160h
   renewBefore: 360h

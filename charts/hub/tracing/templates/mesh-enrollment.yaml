@@ -1,0 +1,49 @@
+{{- if .Values.meshEnrollment.enabled }}
+{{- range .Values.monitoring.meshNamespaces }}
+---
+# Ambient does not capture a namespace until it is labelled, so without this
+# the only workload in the mesh is the Gateway itself: Kiali draws an edge
+# into the cluster and nothing beyond it, the Grafana dashboard's Istio
+# panels stay empty, and no span is ever produced for the control room.
+# Patching the label onto a Namespace the clustergroup chart also owns is
+# safe: Argo CD merges rather than replaces, and the clustergroup sets no
+# conflicting key.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ . }}
+  labels:
+    istio.io/dataplane-mode: ambient
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+{{- end }}
+{{- range .Values.meshEnrollment.waypoints }}
+---
+# ztunnel alone gives L4 only: bytes and TCP connections, no routes, no
+# response codes, no HTTP spans. istio_requests_total, which is what the
+# Kiali graph and the golden-signal panels are built on, comes from an L7
+# proxy. In ambient that proxy is a waypoint, one per namespace.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ .name }}
+  namespace: {{ .namespace }}
+  labels:
+    app.kubernetes.io/name: tracing
+    app.kubernetes.io/part-of: oil-and-gas-edge
+    # Tells ztunnel which traffic this waypoint handles.
+    istio.io/waypoint-for: {{ .waypointFor | default "service" }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  gatewayClassName: istio-waypoint
+  listeners:
+    - name: mesh
+      port: 15008
+      protocol: HBONE
+      allowedRoutes:
+        namespaces:
+          from: Same
+{{- end }}
+{{- end }}

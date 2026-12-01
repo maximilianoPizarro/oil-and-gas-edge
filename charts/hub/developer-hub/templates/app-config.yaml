@@ -15,6 +15,13 @@ data:
   app-config.oilgas.yaml: |
     auth:
       environment: production
+      # The oidc provider signs in through a popup and needs somewhere to
+      # keep the flow state. Without this key /oidc/start answers 500 with
+      # "authentication requires session support", which reads like a
+      # Keycloak problem and is not one. BACKEND_SECRET is already on the
+      # container: the subchart's own appConfig uses it for backend auth.
+      session:
+        secret: ${BACKEND_SECRET}
       providers:
         oidc:
           production:

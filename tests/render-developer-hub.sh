@@ -11,6 +11,10 @@ out=$(helm template developer-hub "$chart" --namespace developer-hub \
 # Federated login against the same realm as the HMI.
 printf '%s\n' "$out" | grep -q "metadataUrl: \"${issuer}/.well-known/openid-configuration\""
 printf '%s\n' "$out" | grep -q 'signInPage: oidc'
+# The popup sign-in flow keeps state in a session. Without this key
+# /oidc/start answers 500 "authentication requires session support", which
+# looks like a Keycloak fault and is not one.
+printf '%s\n' "$out" | grep -q 'secret: ${BACKEND_SECRET}'
 printf '%s\n' "$out" | grep -q 'clientSecret: ${KEYCLOAK_CLIENT_SECRET}'
 printf '%s\n' "$out" | grep -q 'name: KEYCLOAK_CLIENT_SECRET'
 printf '%s\n' "$out" | grep -q 'host: developer-hub.apps.example.com'
