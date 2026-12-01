@@ -352,6 +352,24 @@ clusterGroup:
           value: 'https://kafka-console.{{ .Values.global.localClusterDomain }}'
         - name: links.kiali
           value: 'https://kiali-istio-system.{{ .Values.global.localClusterDomain }}'
+      # The bundled PostgreSQL generates its password at render time, so
+      # every re-render produces a different one. The database keeps the
+      # first, the Secret ends up holding the second, and the backend then
+      # fails every connection with "password authentication failed for
+      # user postgres" while the pod still passes its liveness probe.
+      # Pin it. To take this out of play, point postgresql.auth at an
+      # existing Secret instead.
+      ignoreDifferences:
+        - group: ""
+          kind: Secret
+          name: developer-hub-postgresql
+          jsonPointers:
+            - /data
+        - group: ""
+          kind: Secret
+          name: developer-hub-postgresql-svcbind-postgres
+          jsonPointers:
+            - /data
 
     # Application menu entries in the OpenShift console. Last, so every host
     # it points at already answers.
