@@ -52,16 +52,62 @@ full=$(helm template device-edge "$root/charts/hub/device-edge")
 # display server, so firefox alone plus graphical.target left the unit
 # restarting for ever against a DISPLAY nothing provides.
 printf '%s
-' "$full" | grep -q 'xorg-x11-server-Xorg'
-printf '%s
 ' "$full" | grep -q '/usr/bin/xinit'
 printf '%s
-' "$full" | grep -q 'set-default, multi-user.target'
+' "$full" | grep -q 'systemctl set-default multi-user.target'
 if printf '%s
-' "$full" | grep -q 'set-default, graphical.target'; then
+' "$full" | grep -q 'set-default graphical.target'; then
   echo "nothing here reaches graphical.target; the VM would wait on a display manager" >&2
   exit 1
 fi
+
+# Nothing may be installed by default. The golden image is a stock RHEL
+# cloud image, which is not registered, and an unregistered RHEL guest has
+# no enabled dnf repositories at all - so a packages list fails the whole
+# cloud-init module and takes runcmd down with it. That is what happened on
+# the first install: no MicroShift, no podman, no browser, and `cloud-init
+# status` reading error on every VM while the cluster showed them Running.
+#
+# Checked against the parsed cloud-config, not with grep: the guests print
+# the dnf command an operator should run by hand, so the package names do
+# legitimately appear in the text.
+python -c "
+import sys, yaml
+seen = 0
+for d in yaml.safe_load_all(sys.stdin):
+    if not d or d.get('kind') != 'Secret':
+        continue
+    ud = (d.get('stringData') or {}).get('userdata')
+    if not ud:
+        continue
+    cc = yaml.safe_load(ud)
+    seen += 1
+    for key in ('packages', 'package_upgrade', 'rh_subscription'):
+        if key in cc:
+            sys.exit('%s: %r must be gated behind guestSubscription' %
+                     (d['metadata']['name'], key))
+if seen != 4:
+    sys.exit('expected 4 cloud-configs, saw %d' % seen)
+" <<<"$full"
+# Both guests must say why, rather than leaving a VM that looks broken.
+test "$(printf '%s\n' "$full" | grep -c 'subscription-manager register')" -eq 4
+# And the kiosk must not enable a unit whose ExecStart does not exist:
+# systemd would restart it every 5 seconds for the life of the VM.
+printf '%s\n' "$full" | grep -q 'kiosk not installed, missing'
+
+# With registration configured, the package steps come back.
+reg=$(helm template device-edge "$root/charts/hub/device-edge" \
+  --set guestSubscription.enabled=true \
+  --set guestSubscription.org=12345 \
+  --set guestSubscription.activationKey=unit-test-key)
+printf '%s\n' "$reg" | grep -q 'rh_subscription:'
+printf '%s\n' "$reg" | grep -q 'activation-key: "unit-test-key"'
+printf '%s\n' "$reg" | grep -q 'xorg-x11-server-Xorg'
+# MicroShift is not in the base RHEL repos; without these two the install
+# resolves nothing even on a registered guest.
+printf '%s\n' "$reg" | grep -q 'rhocp-4.19-for-rhel-9-x86_64-rpms'
+# The key is a credential and values.yaml is in git.
+grep -A4 '^guestSubscription:' "$root/charts/hub/device-edge/values.yaml" | grep -q 'activationKey: ""'
 
 # The field Gateway gets its simulator as a configuration resource too. The
 # configuration API takes only a hand-minted token, and its resource is
@@ -76,21 +122,35 @@ if printf '%s
   exit 1
 fi
 
-# The guest bootstrap is generated shell inside generated YAML, where an
-# unterminated heredoc is easy to introduce and invisible until a VM boots.
+# Every guest script is generated shell inside generated YAML, where an
+# unterminated heredoc or a stray quote is easy to introduce and invisible
+# until a VM boots. Parse the cloud-config and syntax-check all of them.
 python -c "
 import sys, yaml, subprocess, os
-docs = [d for d in yaml.safe_load_all(sys.stdin)
-        if d and d.get('kind') == 'Secret' and 'wellpad' in d['metadata']['name']]
-cc = yaml.safe_load(docs[0]['stringData']['userdata'])
-for f in cc['write_files']:
-    if f['path'].endswith('oilgas-bootstrap-edge.sh'):
-        p = '.oilgas-boot-check.sh'
+# Drain stdin before spawning anything. safe_load_all is lazy, and a
+# subprocess inherits this stdin and eats whatever is still buffered, so
+# the later documents silently disappear from the loop.
+docs = [d for d in yaml.safe_load_all(sys.stdin.read()) if d]
+checked = 0
+for d in docs:
+    if d.get('kind') != 'Secret':
+        continue
+    ud = (d.get('stringData') or {}).get('userdata')
+    if not ud:
+        continue
+    cc = yaml.safe_load(ud)   # also proves the cloud-config itself parses
+    for f in cc.get('write_files', []):
+        if not f['path'].endswith('.sh'):
+            continue
+        p = '.oilgas-script-check.sh'
         open(p, 'w', newline=chr(10)).write(f['content'])
-        rc = subprocess.run(['bash', '-n', p]).returncode
+        rc = subprocess.run(['bash', '-n', p], stdin=subprocess.DEVNULL).returncode
         os.remove(p)
-        sys.exit(rc)
-sys.exit('bootstrap script not found in cloud-init')
+        if rc:
+            sys.exit('syntax error in ' + f['path'])
+        checked += 1
+if checked != 5:
+    sys.exit('expected all 5 guest scripts to be checked, saw %d' % checked)
 " <<<"$full"
 
 echo "render-device-edge: ok"

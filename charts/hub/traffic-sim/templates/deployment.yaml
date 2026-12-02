@@ -1,0 +1,75 @@
+{{- if .Values.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: traffic-sim
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/name: traffic-sim
+    app.kubernetes.io/part-of: oil-and-gas-edge
+    app.kubernetes.io/component: load
+  annotations:
+    # After control-room, or every request in the first minutes is a
+    # connection refused and the error panels open on a spike that never
+    # happened.
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: traffic-sim
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: traffic-sim
+        app.kubernetes.io/part-of: oil-and-gas-edge
+        # Kiali labels graph nodes with these two. Without them the node
+        # shows as "latest" with no version and sits apart from the app.
+        app: traffic-sim
+        version: v1
+    spec:
+      containers:
+        - name: curl
+          image: {{ .Values.image | quote }}
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -u
+              BASE="http://{{ .Values.target.host }}:{{ .Values.target.port }}"
+              INTERVAL={{ .Values.intervalSeconds }}
+              TIMEOUT={{ .Values.timeoutSeconds }}
+
+              # The weighted mix, expanded once into a flat array so each
+              # request is a single modulo instead of a running total.
+              PATHS=(
+              {{- range $t := .Values.paths }}
+              {{- range until (int $t.weight) }}
+                {{ $t.path | quote }}
+              {{- end }}
+              {{- end }}
+              )
+              echo "[traffic-sim] ${#PATHS[@]} weighted targets against ${BASE}, every ~${INTERVAL}s"
+
+              while true; do
+                p="${PATHS[$((RANDOM % ${#PATHS[@]}))]}"
+                curl -s -o /dev/null \
+                  -w "[traffic-sim] %{http_code} %{time_total}s ${p}"$'\n' \
+                  --max-time "${TIMEOUT}" "${BASE}${p}" \
+                  || echo "[traffic-sim] request failed ${p}"
+                # Sub-second jitter, so three replicas do not converge on
+                # the same instant and turn a steady rate into a sawtooth.
+                # bash seeds RANDOM per process, so the replicas diverge on
+                # their own; awk's srand() takes the clock in whole seconds
+                # and would have handed all three the same seed.
+                sleep "${INTERVAL}.$(printf '%02d' $((RANDOM % 100)))"
+              done
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+{{- end }}

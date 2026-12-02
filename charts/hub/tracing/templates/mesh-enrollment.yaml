@@ -1,22 +1,21 @@
 {{- if .Values.meshEnrollment.enabled }}
-{{- range .Values.monitoring.meshNamespaces }}
----
-# Ambient does not capture a namespace until it is labelled, so without this
-# the only workload in the mesh is the Gateway itself: Kiali draws an edge
-# into the cluster and nothing beyond it, the Grafana dashboard's Istio
-# panels stay empty, and no span is ever produced for the control room.
-# Patching the label onto a Namespace the clustergroup chart also owns is
-# safe: Argo CD merges rather than replaces, and the clustergroup sets no
-# conflicting key.
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: {{ . }}
-  labels:
-    istio.io/dataplane-mode: ambient
-  annotations:
-    argocd.argoproj.io/sync-wave: "1"
-{{- end }}
+{{/*
+Ambient captures nothing until the namespace is labelled, but the label is
+NOT set here. The clustergroup chart already owns these Namespace objects,
+and two applications writing the same object do not merge - they take turns,
+and the last sync wins. This chart used to declare them too, and lost: the
+label was stripped, ztunnel stopped redirecting, the waypoints below saw no
+traffic at all, and istio_requests_total kept only what the ingress gateway
+reports about itself. Kiali still drew that one edge, so the graph looked
+alive while every workload behind it was invisible.
+
+The label now lives in the single place that owns the namespace, next to the
+namespace itself:
+
+  clusterGroup.namespaces.<name>.labels."istio.io/dataplane-mode": ambient
+
+in variants/hub/values-hub.yaml. tests/render-tracing.sh checks it is there.
+*/}}
 {{- range .Values.meshEnrollment.waypoints }}
 ---
 # ztunnel alone gives L4 only: bytes and TCP connections, no routes, no

@@ -1,0 +1,14 @@
+apiVersion: v2
+name: traffic-sim
+description: |
+  Synthetic HMI traffic, so the mesh graph and the golden-signal panels have
+  something to show. The device simulators already move process data; nothing
+  moves HTTP unless a person is clicking, and an empty Kiali graph looks
+  identical to a broken one.
+type: application
+version: 0.1.0
+appVersion: "1.0"
+keywords:
+  - oil-and-gas
+  - observability
+  - load

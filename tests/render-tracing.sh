@@ -25,8 +25,38 @@ test "$a" = "$b"
 # An Istio install enrols no namespace by itself, and ztunnel alone gives L4
 # only. Without the label there is no Ignition telemetry at all; without a
 # waypoint there is no istio_requests_total to graph.
-test "$(printf '%s\n' "$plug" | grep -c 'istio.io/dataplane-mode: ambient')" -eq 2
-test "$(printf '%s\n' "$plug" | grep -c 'gatewayClassName: istio-waypoint')" -eq 2
+#
+# The label belongs to whoever owns the Namespace object, and that is the
+# clustergroup chart. This chart declared the same namespaces to add it, so
+# the two applications took turns writing one object and the clustergroup
+# won: the label vanished, ztunnel stopped redirecting, the waypoints saw
+# nothing, and the only istio_requests_total left was what the ingress
+# gateway reports about itself. Kiali still drew that one edge, so the
+# graph looked alive while everything behind it was invisible.
+test "$(grep -c 'istio.io/dataplane-mode: ambient' "$root/variants/hub/values-hub.yaml")" -eq 1
+if printf '%s\n' "$plug" | grep -q 'istio.io/dataplane-mode'; then
+  echo "the clustergroup owns these Namespaces; a second owner only trades writes with it" >&2
+  exit 1
+fi
+if printf '%s\n' "$plug" | grep -qE '^kind: Namespace'; then
+  echo "clusterGroup.namespaces already creates every namespace this chart uses" >&2
+  exit 1
+fi
+# A waypoint carries nothing until something points at it. Enrolling the
+# namespace alone leaves ambient at L4 - bytes and connections, no response
+# codes - and reporter=waypoint never appears in Prometheus at all.
+grep -q 'istio.io/use-waypoint: ignition-waypoint' "$root/variants/hub/values-hub.yaml"
+# oilgas must stay out of the mesh. Enrolling it broke every pod in it with
+# an httpGet probe: Grafana, the Kafka console and the Strimzi entity
+# operator all went NotReady with "context deadline exceeded" inside thirty
+# seconds, because ambient captures the kubelet's probe traffic and the
+# Istio CR here has no global.platform=openshift. Pods with exec probes
+# were unaffected, which makes it read as three unrelated faults.
+if grep -A3 -E '^    oilgas:$' "$root/variants/hub/values-hub.yaml" | grep -q 'dataplane-mode'; then
+  echo "oilgas carries httpGet probes; enrolling it in ambient takes Grafana down" >&2
+  exit 1
+fi
+test "$(printf '%s\n' "$plug" | grep -c 'gatewayClassName: istio-waypoint')" -eq 1
 printf '%s\n' "$plug" | grep -q 'protocol: HBONE'
 off=$(helm template tracing "$root/charts/hub/tracing" --set meshEnrollment.enabled=false)
 if printf '%s\n' "$off" | grep -q 'istio-waypoint'; then

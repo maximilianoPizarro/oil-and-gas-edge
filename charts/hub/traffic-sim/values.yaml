@@ -1,0 +1,65 @@
+# Synthetic traffic against the control-room Gateway.
+#
+# Turn this off on a site that carries real operator traffic. It exists
+# because a demo cluster carries none: the simulators keep producing tag
+# values and Kafka events, but no HTTP request is made unless somebody is
+# clicking, so the Kiali graph and every golden-signal panel sit at zero and
+# look broken rather than idle.
+enabled: true
+
+# The pod belongs in a namespace that is enrolled in the ambient mesh, or
+# ztunnel never captures it and the whole point is lost. ignition is enrolled
+# in variants/hub/values-hub.yaml.
+namespace: ignition
+
+# A few sources rather than one, so the graph shows a workload with real
+# fan-in instead of a single thread.
+replicas: 3
+
+image: registry.access.redhat.com/ubi9/ubi:latest
+
+# Seconds between requests per replica, jittered by +/-50% so the replicas do
+# not fall into lockstep and produce a sawtooth on the rate panels.
+intervalSeconds: 2
+timeoutSeconds: 5
+
+# Target the Service name, not the pod: in ambient it is the Service address
+# that the waypoint intercepts, and only the waypoint produces the L7
+# metrics (istio_requests_total, response codes, durations) that Kiali graphs
+# and the dashboard panels are built from. Hitting a pod IP stays L4 and
+# shows up as bytes on a line with no detail at all.
+target:
+  host: control-room-http.ignition.svc.cluster.local
+  port: 8088
+
+# Weighted mix. Weights are relative; a path is picked at random for each
+# request. Verified against Ignition 8.3: the codes below are what the
+# Gateway actually answers, so the response-code breakdown is honest.
+paths:
+  # Gateway health probe. 200.
+  - path: /StatusPing
+    weight: 5
+  # Gateway identity and version. 200.
+  - path: /system/gwinfo
+    weight: 3
+  # Landing page. 302 to the Perspective entry point.
+  - path: /
+    weight: 3
+  - path: /web/status
+    weight: 2
+  # Deliberately not a route. Keeps a small, steady error share so the error
+  # panels and the red edge in Kiali render a series instead of "No data" -
+  # a panel with nothing in it reads as broken on a projector, and there is
+  # no honest way to show an error rate without producing an error. The name
+  # says what it is so nobody mistakes it for a real fault. Drop the entry
+  # to run clean.
+  - path: /oilgas-synthetic-404
+    weight: 1
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    cpu: 100m
+    memory: 128Mi

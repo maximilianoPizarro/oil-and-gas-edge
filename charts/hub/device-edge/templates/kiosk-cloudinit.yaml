@@ -23,11 +23,19 @@ stringData:
         cloud-user:{{ .Values.vmDefaults.cloudUserPassword }}
       expire: false
     ssh_pwauth: true
+    {{- include "device-edge.rhSubscription" . | nindent 4 }}
+    {{- if .Values.guestSubscription.enabled }}
     # A kiosk needs something to draw on. The rhel9 cloud image ships no
     # display server at all, so installing only firefox and switching the
     # default to graphical.target left the unit restarting for ever against
     # a DISPLAY nothing provides. Xorg and a bare session are enough: there
     # is no desktop here, just one browser filling the screen.
+    #
+    # None of it is reachable on an unregistered guest - dnf has no
+    # repositories - so the list is rendered only when the chart is set up
+    # to register. Otherwise the VM comes up as plain RHEL and the setup
+    # script below says what is missing instead of leaving a service that
+    # restarts for ever against a binary that was never installed.
     packages:
       - firefox
       - xorg-x11-server-Xorg
@@ -35,6 +43,7 @@ stringData:
       - xorg-x11-drv-fbdev
       - xorg-x11-fonts-Type1
       - dbus-x11
+    {{- end }}
     write_files:
       - path: /usr/local/bin/oilgas-kiosk.sh
         permissions: "0755"
@@ -69,11 +78,42 @@ stringData:
 
           [Install]
           WantedBy=multi-user.target
+      - path: /usr/local/bin/oilgas-kiosk-setup.sh
+        permissions: "0755"
+        content: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          # multi-user, not graphical: nothing here reaches graphical.target
+          # without a display manager, and setting it leaves the VM waiting.
+          systemctl set-default multi-user.target
+          systemctl daemon-reload
+
+          # Do not enable a unit whose ExecStart does not exist. systemd
+          # would restart it every 5 seconds for the life of the VM, and
+          # the only trace is a journal nobody reads while the console
+          # shows a blank screen either way.
+          missing=""
+          for b in /usr/bin/xinit /usr/bin/firefox; do
+            [ -x "$b" ] || missing="${missing} ${b}"
+          done
+          if [ -n "${missing}" ]; then
+            echo "[oilgas] kiosk not installed, missing:${missing}"
+            echo "[oilgas] This guest is not registered with Red Hat, so dnf"
+            echo "[oilgas] could not install Xorg or Firefox. To finish it:"
+            echo "[oilgas]   sudo subscription-manager register --org <ORG-ID> \\"
+            echo "[oilgas]       --activationkey <KEY>"
+            echo "[oilgas]   sudo dnf install -y firefox xorg-x11-server-Xorg \\"
+            echo "[oilgas]       xorg-x11-xinit xorg-x11-drv-fbdev xorg-x11-fonts-Type1 dbus-x11"
+            echo "[oilgas]   sudo /usr/local/bin/oilgas-kiosk-setup.sh"
+            echo "[oilgas] The HMI stays reachable from any browser at"
+            echo "[oilgas] {{ .Values.kiosk.hmiUrl }} - the kiosk is a convenience,"
+            echo "[oilgas] not the only way in."
+            exit 0
+          fi
+
+          systemctl enable oilgas-kiosk.service
+          systemctl restart oilgas-kiosk.service
+          echo "[oilgas] kiosk started against {{ .Values.kiosk.hmiUrl }}"
     runcmd:
-      - [systemctl, daemon-reload]
-      - [systemctl, enable, oilgas-kiosk.service]
-      # multi-user, not graphical: nothing here reaches graphical.target
-      # without a display manager, and setting it leaves the VM waiting.
-      - [systemctl, set-default, multi-user.target]
-      - [systemctl, start, oilgas-kiosk.service]
+      - [/usr/local/bin/oilgas-kiosk-setup.sh]
 {{- end }}

@@ -64,12 +64,21 @@ meshEnrollment:
   # ztunnel captures L4. istio_requests_total and HTTP spans need an L7
   # proxy, which in ambient is a waypoint. One per namespace that has
   # workloads worth seeing in the graph.
+  #
+  # Only ignition. oilgas is deliberately not enrolled: see the note on
+  # clusterGroup.namespaces in variants/hub/values-hub.yaml for what
+  # enrolling it did to every pod in it with an httpGet probe.
+  #
+  # Creating the waypoint is half the job. Nothing routes through it until
+  # something carries istio.io/use-waypoint, which is set on the namespace
+  # next to the ambient label. Without that the namespace is still ambient
+  # and ztunnel still captures, but it stays L4: bytes and connections, no
+  # routes, no response codes, and reporter=waypoint never appears in
+  # Prometheus at all. The graph then shows only what the ingress gateway
+  # reports about itself, which looks like a working graph with one edge.
   waypoints:
     - name: ignition-waypoint
       namespace: ignition
-      waypointFor: service
-    - name: oilgas-waypoint
-      namespace: oilgas
       waypointFor: service
 
 # Console Observe pages, served by the Cluster Observability Operator.

@@ -35,6 +35,34 @@ mockDevice:
   # Milliseconds. The Gateway refuses the resource when this is absent or 0.
   timeIntervalRate: 1000
 
+# Red Hat Subscription Manager registration for the guests.
+#
+# Everything the VMs install depends on this. The golden image is a stock
+# RHEL cloud image, which is not registered, and an unregistered RHEL guest
+# has no enabled dnf repositories at all. Leave this off and the guests come
+# up as plain RHEL: no MicroShift, no Ignition Edge, no kiosk browser. They
+# say so in /var/log/cloud-init-output.log and print the command to fix it
+# rather than failing silently.
+#
+# The activation key is a credential and this file is in git, so it is not
+# set here. Supply it at install time:
+#   --set guestSubscription.enabled=true
+#   --set guestSubscription.org=<ORG-ID>
+#   --set guestSubscription.activationKey=<KEY>
+# It cannot come from Vault: cloud-init is rendered by Helm, and Argo CD
+# renders with no cluster connection, the same reason rhelImage.url has to
+# be a literal.
+guestSubscription:
+  enabled: false
+  org: ""
+  activationKey: ""
+  # MicroShift lives in the rhocp repo, and its networking dependencies in
+  # fast-datapath. Without both, `dnf install microshift` resolves nothing
+  # even on a registered guest.
+  repos:
+    - rhocp-4.19-for-rhel-9-x86_64-rpms
+    - fast-datapath-for-rhel-9-x86_64-rpms
+
 # RHEL guest image source for DataVolumes.
 # An empty URL clones the OpenShift Virtualization golden image (DataSource
 # rhel9). Set url to import over HTTP instead. The URL has to be a literal:

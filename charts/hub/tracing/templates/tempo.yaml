@@ -1,12 +1,9 @@
 {{- if .Values.enabled }}
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: {{ .Values.namespace }}
-  labels:
-    app.kubernetes.io/name: tracing
-    app.kubernetes.io/part-of: oil-and-gas-edge
----
+{{/*
+No Namespace here either: clusterGroup.namespaces in values-hub.yaml owns
+it, and a second owner only trades writes with the first. See the note in
+mesh-enrollment.yaml for what that cost the last time.
+*/}}
 apiVersion: tempo.grafana.com/v1alpha1
 kind: TempoMonolithic
 metadata:

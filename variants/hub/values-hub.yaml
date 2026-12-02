@@ -3,7 +3,41 @@ clusterGroup:
   isHubCluster: true
 
   namespaces:
-    ignition: {}
+    # Mesh enrolment lives here and nowhere else. The clustergroup chart owns
+    # these Namespace objects, so when the tracing chart also declared them to
+    # add the label the two took turns writing one object and the clustergroup
+    # won: the label disappeared, ztunnel stopped redirecting, and
+    # istio_requests_total was left with only what the ingress gateway reports
+    # about itself. The graph still drew that one edge, so nothing looked
+    # broken - it just never filled in.
+    #
+    # Both labels are needed, and they do different jobs:
+    #   dataplane-mode  puts the namespace in the mesh, which gets L4 only
+    #   use-waypoint    sends its traffic through the waypoint, which is what
+    #                   produces istio_requests_total, response codes and
+    #                   spans. Create a waypoint without this and it runs,
+    #                   healthy and idle, carrying nothing.
+    ignition:
+      labels:
+        istio.io/dataplane-mode: ambient
+        istio.io/use-waypoint: ignition-waypoint
+    # oilgas is NOT enrolled, on purpose.
+    #
+    # Enrolling it took down Grafana, the Kafka console and the Strimzi
+    # entity operator within thirty seconds: every pod in the namespace whose
+    # readiness or liveness probe is an httpGet started failing with
+    # "context deadline exceeded", because ambient captures the kubelet's
+    # probe traffic and this cluster's Istio is not configured for the
+    # OpenShift platform (spec.values.global.platform is unset on the Istio
+    # CR, so istio-cni does not account for OVN-Kubernetes). Pods with exec
+    # probes - the Ignition Gateway, the Kafka brokers - carried on happily,
+    # which is what makes this so easy to misread as three unrelated faults.
+    #
+    # Removing the label brought all three back with no restart needed.
+    # ignition is safe because the only probe in it is an exec one.
+    #
+    # Before enrolling any further namespace: check how its pods probe, and
+    # set global.platform=openshift on the Istio CR first.
     oilgas: {}
     oilgas-edge: {}
     tempo: {}
@@ -360,6 +394,21 @@ clusterGroup:
         # Where Kiali links for dashboards.
         - name: grafana.host
           value: 'grafana.{{ .Values.global.localClusterDomain }}'
+
+    # Synthetic HMI traffic. The simulators keep process data moving, but
+    # nothing issues an HTTP request unless somebody is clicking, so the
+    # Kiali graph and the golden-signal panels sit at zero - which reads as
+    # broken, not idle. Set traffic-sim enabled=false on a site that carries
+    # real operator traffic.
+    traffic-sim:
+      name: traffic-sim
+      namespace: ignition
+      argoProject: oilgas
+      path: charts/hub/traffic-sim
+      # After tracing: the namespace has to be enrolled in the mesh and the
+      # waypoint has to be up, or the first minutes of traffic are invisible.
+      annotations:
+        argocd.argoproj.io/sync-wave: "20"
 
     developer-hub:
       name: developer-hub
