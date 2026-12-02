@@ -27,6 +27,16 @@ spec:
       thanos_proxy:
         enabled: true
     {{- end }}
+    {{- if .Values.grafana.enabled }}
+    # Kiali looks for Grafana beside itself by default, which on this
+    # cluster is nowhere: every status poll logs a failed check and the
+    # "View in Grafana" links lead nowhere. The dashboard lives in the
+    # pattern's own namespace.
+    grafana:
+      enabled: true
+      internal_url: {{ printf "http://%s.%s:3000" .Values.grafana.serviceName .Values.grafana.namespace | quote }}
+      external_url: {{ printf "https://%s" .Values.grafana.host | quote }}
+    {{- end }}
     tracing:
       enabled: true
       provider: tempo

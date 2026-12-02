@@ -76,6 +76,10 @@ test "$(printf '%s\n' "$plug" | grep -c 'service-ca.crt')" -eq 2
 # Kiali's own probe always 404s through the gateway, and a failed probe
 # makes it report tracing unavailable and show nothing.
 printf '%s\n' "$plug" | grep -q 'health_check_url'
+# Kiali looks for Grafana beside itself by default, which is nowhere here:
+# the status check then fails on every poll and the dashboard links lead
+# nowhere.
+printf '%s\n' "$plug" | grep -q 'oilgas-grafana-service.oilgas:3000'
 # An unset path renders an empty ca_file, which Kiali accepts in silence and
 # then fails every read against.
 # The version probe asks Tempo for a path the gateway does not expose after
