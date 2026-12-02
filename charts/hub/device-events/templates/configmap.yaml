@@ -17,36 +17,144 @@ data:
     {{- end }}
   publish.sh: |
     #!/bin/bash
-    set -eu
+    # One JSON reading per tag per scan, written to that device's own topic and
+    # to the fan-in events topic.
+    set -u
+
     PRODUCER=/opt/kafka/bin/kafka-console-producer.sh
     BOOTSTRAP="${KAFKA_BOOTSTRAP}"
     EVENTS="${KAFKA_EVENTS_TOPIC}"
     INTERVAL="${INTERVAL_SECONDS}"
+
+    # The timestamp is built from EPOCHREALTIME and the printf %()T builtin,
+    # and both follow the environment: %()T renders in the node's local zone
+    # and EPOCHREALTIME uses the locale's decimal separator. A payload that
+    # carries node-local time under a "Z" suffix is worse than no timestamp,
+    # because every consumer believes it.
+    export LC_ALL=C TZ=UTC
+
+    # Read the tag table once into parallel arrays. Everything inside the scan
+    # loop below has to stay fork-free: see the note on producer startup cost.
+    topics=(); sites=(); tagnames=(); bases=(); spans=(); scales=()
+    while read -r topic site tag base span scale; do
+      [ -n "${topic}" ] || continue
+      case "${topic}" in
+        \#*) continue ;;
+      esac
+      topics+=("${topic}"); sites+=("${site}"); tagnames+=("${tag}")
+      bases+=("${base}"); spans+=("${span}"); scales+=("${scale}")
+    done < /config/devices.txt
+    ntags=${#topics[@]}
+    [ "${ntags}" -gt 0 ] || { echo "[device-events] /config/devices.txt is empty" >&2; exit 1; }
+
+    # One kafka-console-producer process per topic, started once and held open
+    # for the life of the pod.
+    #
+    # The first version of this script piped a single message into a fresh
+    # kafka-console-producer.sh and let it exit, once for the device topic and
+    # once for the events topic, for every tag. Measured on this cluster with
+    # `time` in an unthrottled pod, a cold producer costs 4.4 CPU-seconds to
+    # class-load, build a client and fetch metadata before it can send its one
+    # 116-byte record. Nine tags times two topics is eighteen of those per
+    # scan: roughly 79 CPU-seconds of work to publish eighteen messages. The
+    # container's 500m limit buys 0.5 CPU-seconds per wall second, so a "5
+    # second" scan actually took about 160 seconds, the container sat in CFS
+    # throttle 96% of every period (container_cpu_cfs_throttled_periods_total
+    # over container_cpu_cfs_periods_total = 0.958), and the four topics took
+    # 6.3 messages a minute between them where the interval implied 216.
+    #
+    # That starvation is also where the log noise came from. A JVM holding
+    # 4% of a core is descheduled for seconds at a time, long enough for its
+    # own socket setup timeout to fire, so it logged "Bootstrap broker ...
+    # disconnected" every couple of seconds and eventually gave up with
+    # "Topic ... not present in metadata after 60000 ms" and dropped the
+    # message. The network was never broken: the identical command against
+    # the identical bootstrap address finishes in 2.9 seconds from a pod that
+    # is not throttled. Raising the CPU limit alone would only have bought a
+    # linear speed-up on a cost that should not be paid per message at all.
+    #
+    # Holding four producers open pays the JVM cost four times for the life of
+    # the pod instead of eighteen times per scan, and publishing a reading
+    # becomes one printf into a pipe.
+    FIFO_DIR=$(mktemp -d)
+    declare -A OUT=()
+    pids=()
+
+    open_topic() {
+      local topic="$1" fifo fd
+      [ -z "${OUT[${topic}]:-}" ] || return 0
+      fifo="${FIFO_DIR}/${topic}"
+      mkfifo "${fifo}"
+      KAFKA_HEAP_OPTS="${PRODUCER_HEAP_OPTS}" \
+      KAFKA_JVM_PERFORMANCE_OPTS="${PRODUCER_JVM_OPTS}" \
+      "${PRODUCER}" \
+        --bootstrap-server "${BOOTSTRAP}" \
+        --topic "${topic}" \
+        --property parse.key=true \
+        --property key.separator=: \
+        --producer-property "client.id=device-events-${topic}" \
+        --producer-property "linger.ms=${PRODUCER_LINGER_MS}" \
+        --producer-property "buffer.memory=${PRODUCER_BUFFER_BYTES}" \
+        < "${fifo}" >/dev/null &
+      pids+=("$!")
+      # Keep a writer attached for good. A FIFO reports EOF to its reader the
+      # moment the last writer closes, so without this fd the producer would
+      # drain the first scan, see EOF, exit cleanly, and the next scan would
+      # write into a pipe with no reader and take the pod down with SIGPIPE.
+      exec {fd}>"${fifo}"
+      OUT["${topic}"]="${fd}"
+    }
+
+    for ((i = 0; i < ntags; i++)); do
+      open_topic "${topics[i]}"
+    done
+    open_topic "${EVENTS}"
+
+    # Hand the producers back their terminal signal so a rollout does not wait
+    # out the full grace period on four JVMs nobody told to stop.
+    trap 'trap - TERM INT; kill "${pids[@]}" 2>/dev/null; exit 0' TERM INT
+
+    echo "[device-events] ${#pids[@]} producers open for ${ntags} tags, scanning every ${INTERVAL}s"
+
+    scan=0
     while true; do
-      ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-      sec=$(date +%s)
-      while read -r topic device tag base span scale; do
-        [ -n "${topic}" ] || continue
-        case "${topic}" in
-          \#*) continue ;;
-        esac
-        raw=$((base + sec % (span + 1)))
-        if [ "${scale}" = "10" ]; then
-          num="$((raw / 10)).$((raw % 10))"
+      for ((i = 0; i < ntags; i++)); do
+        span=${spans[i]}
+        # Offset each tag's sawtooth by its position in the table. At the old
+        # one-sample-every-160-seconds the lockstep was invisible; at a scan a
+        # second every tag on a device ramped and dropped on the same tick,
+        # which reads as a test pattern rather than a process.
+        raw=$(( bases[i] + (scan + i * 7) % (span + 1) ))
+        if [ "${scales[i]}" = "10" ]; then
+          value="$((raw / 10)).$((raw % 10))"
         else
-          num="${raw}"
+          value="${raw}"
         fi
-        payload="${device}:{\"site\":\"${device}\",\"device\":\"${device}\",\"tag\":\"${tag}\",\"value\":${num},\"ts\":\"${ts}\"}"
-        printf '%s\n' "${payload}" | "${PRODUCER}" \
-          --bootstrap-server "${BOOTSTRAP}" \
-          --topic "${topic}" \
-          --property parse.key=true \
-          --property key.separator=: >/dev/null
-        printf '%s\n' "${payload}" | "${PRODUCER}" \
-          --bootstrap-server "${BOOTSTRAP}" \
-          --topic "${EVENTS}" \
-          --property parse.key=true \
-          --property key.separator=: >/dev/null
-      done < /config/devices.txt
+        # Stamp the reading here, immediately before it is written. The old
+        # script took one `date` at the top of the scan and reused it for all
+        # eighteen messages, so every reading in a scan carried an identical
+        # ts and the last one was stale by however long the scan had taken -
+        # which, throttled, was up to three minutes. EPOCHREALTIME and
+        # printf -v cost no fork, which matters at this rate: `date` alone
+        # would be eighteen processes a second.
+        now=${EPOCHREALTIME}
+        printf -v ts '%(%Y-%m-%dT%H:%M:%S)T.%.3sZ' "${now%.*}" "${now#*.}"
+        payload="${sites[i]}:{\"site\":\"${sites[i]}\",\"device\":\"${sites[i]}\",\"tag\":\"${tagnames[i]}\",\"value\":${value},\"ts\":\"${ts}\"}"
+        printf '%s\n' "${payload}" >&"${OUT[${topics[i]}]}"
+        printf '%s\n' "${payload}" >&"${OUT[${EVENTS}]}"
+      done
+      scan=$((scan + 1))
+
+      # Without this the only symptom of a producer dying is the pod taking
+      # SIGPIPE on the next write to its FIFO, which the kubelet reports as
+      # exit 141 and nothing else. Name the process that went, then exit so
+      # the kubelet restarts the container.
+      for pid in "${pids[@]}"; do
+        if ! kill -0 "${pid}" 2>/dev/null; then
+          echo "[device-events] producer ${pid} exited; restarting the container" >&2
+          exit 1
+        fi
+      done
+
       sleep "${INTERVAL}"
     done

@@ -20,7 +20,19 @@ image: registry.access.redhat.com/ubi9/ubi:latest
 
 # Seconds between requests per replica, jittered by +/-50% so the replicas do
 # not fall into lockstep and produce a sawtooth on the rate panels.
-intervalSeconds: 2
+#
+# Whole seconds only: the jitter below is appended as a decimal, so a value
+# like 1.5 becomes "1.5.37" and sleep rejects every iteration.
+#
+# One second, not two. The mix now feeds three edges instead of one - two of
+# them are the two halves of the relayed path - and the smallest slice of it
+# is the deliberate 404, one weight in twenty. At the old two seconds that
+# slice came to 3 requests a minute, which draws as a rate of 0.05 and reads
+# as a rounding error on a projector. Three replicas at one second is about
+# 2 requests a second in total: enough that every edge and every response
+# code has a visible series inside one scrape window, and still nothing a
+# cluster would notice.
+intervalSeconds: 1
 timeoutSeconds: 5
 
 # Target the Service name, not the pod: in ambient it is the Service address
@@ -55,6 +67,49 @@ paths:
   # to run clean.
   - path: /oilgas-synthetic-404
     weight: 1
+
+# A second hop, so that some traces have a shape.
+#
+# A request from here straight to control-room-http crosses one L7 proxy -
+# the waypoint - and the waypoint opens and closes the trace by itself:
+# every trace in Tempo was one span with nothing to expand. The ingress
+# gateway is no help, it tunnels past the waypoint to the pod and never
+# meets it. So requests through this relay take two L7 hops and arrive in
+# Tempo as a parent and a child under one trace id. See relay.yaml.
+#
+# Set enabled=false on a site whose own services call each other; real
+# traffic produces deeper traces than this ever will.
+relay:
+  enabled: true
+  name: traffic-relay
+  # Above 1024, because the pod runs unprivileged under the restricted SCC.
+  port: 8080
+  # Two, so the relay is not a single point the whole demo rests on and so
+  # the middle of the graph has a workload with more than one instance.
+  replicas: 2
+  # Shorter than the client's own timeout, so a slow upstream shows up as
+  # the relay reporting 502 rather than the client giving up first and
+  # leaving the trace with no parent.
+  timeoutSeconds: 4
+  # Paths taken the long way round. Both answer 200, so the waterfall on
+  # the tracing slide is a clean one; the error share stays on the direct
+  # path above, where it reads as a single red edge rather than two.
+  #
+  # Six of twenty, so roughly a third of the traffic is two-hop. Enough
+  # that the Traces tab is full of them without the direct edge thinning
+  # out in the graph.
+  paths:
+    - path: /StatusPing
+      weight: 3
+    - path: /system/gwinfo
+      weight: 3
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
 
 resources:
   requests:

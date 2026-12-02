@@ -1,0 +1,125 @@
+{{- if .Values.trialReset.enabled }}
+# TRIAL WORKAROUND, not licensing. Watches the Ignition trial clock and
+# resets it the moment it runs out, because when it runs out the Gateway
+# halts module runtime and the simulator devices stop communicating. Set
+# trialReset.enabled: false on any install that has a real licence.
+#
+# This is a Deployment and not the CronJob it obviously wants to be. The
+# Gateway refuses POST /data/api/v1/trial with a 403 while the trial is
+# still counting down and only accepts it once expired=true - measured,
+# see the ConfigMap header - so there is nothing to top up on a schedule.
+# A half-hourly CronJob would have 403'd on every run and the demo would
+# have died at the two-hour mark.
+#
+# Having lost the schedule, a once-a-minute CronJob was the other option.
+# It would leave the Gateway expired for up to a minute plus pod startup
+# every time, and spend 1440 pods a day on a 220MB image to do it. This
+# process instead sleeps until just past the known expiry, so the Gateway
+# is expired for a couple of seconds, and costs one small pod.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: control-room-trial-reset
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: control-room
+    app.kubernetes.io/part-of: oil-and-gas-edge
+    app.kubernetes.io/component: trial-reset
+  annotations:
+    # After the Gateway and its Service. It tolerates either being absent -
+    # it retries - but a pod whose first log lines are connection refused
+    # reads like the reset is broken, in the one place somebody looks when
+    # the trial has lapsed.
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  # Exactly one. Two watchers would both wake at the same expiry and the
+  # loser would log a 403 for a reset that had already happened.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: control-room
+      app.kubernetes.io/component: trial-reset
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: control-room
+        app.kubernetes.io/part-of: oil-and-gas-edge
+        app.kubernetes.io/component: trial-reset
+        # Out of the ambient mesh, deliberately, while the namespace around
+        # it stays enrolled.
+        #
+        # Two reasons. The licence clock is the one thing that must not fail
+        # tomorrow, and sending it through ignition-waypoint would make it
+        # fail whenever the waypoint does - which it has already done once
+        # tonight, flapping between replica sets. And the Kiali graph is a
+        # demo exhibit of the application's own topology; a maintenance
+        # process polling every minute would sit in it permanently as a node
+        # with no story attached.
+        istio.io/dataplane-mode: none
+      annotations:
+        # Roll the pod when the script changes. Without this, editing the
+        # ConfigMap leaves the old script running and the fix looks like it
+        # did nothing.
+        checksum/script: {{ include (print $.Template.BasePath "/trial-reset-configmap.yaml") . | sha256sum }}
+    spec:
+      # Nothing here talks to the Kubernetes API; the Secret arrives as a
+      # mounted file, so this needs no RBAC and no token of its own.
+      automountServiceAccountToken: false
+      containers:
+        - name: reset
+          image: {{ .Values.trialReset.image | quote }}
+          command: ["/bin/sh", "/opt/trial-reset/reset.sh"]
+          env:
+            - name: GATEWAY_URL
+              value: {{ include "control-room.gatewayUrl" . | quote }}
+            - name: ADMIN_USERNAME
+              value: {{ .Values.trialReset.adminUsername | quote }}
+            # The path to the password, never the password. Putting the
+            # value here would write it into the pod spec, where anyone who
+            # can describe the Deployment can read it and every manifest
+            # scraper picks it up.
+            - name: ADMIN_PASSWORD_FILE
+              value: /run/secrets/ignition/{{ include "control-room.adminSecretKey" . }}
+            - name: POLL_CEILING_SECONDS
+              value: {{ .Values.trialReset.pollCeilingSeconds | quote }}
+            - name: RETRY_SECONDS
+              value: {{ .Values.trialReset.retrySeconds | quote }}
+            - name: HTTP_TIMEOUT
+              value: {{ .Values.trialReset.httpTimeoutSeconds | quote }}
+          volumeMounts:
+            - name: script
+              mountPath: /opt/trial-reset
+              readOnly: true
+            - name: admin-password
+              mountPath: /run/secrets/ignition
+              readOnly: true
+            # curl needs somewhere for the cookie jar, and the session
+            # cookie is the only thing carrying the admin login across the
+            # four requests of the login flow. The other two mounts are
+            # read-only.
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            {{- toYaml .Values.trialReset.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+      volumes:
+        - name: script
+          configMap:
+            name: control-room-trial-reset
+        - name: admin-password
+          secret:
+            secretName: {{ include "control-room.adminSecretName" . }}
+            items:
+              - key: {{ include "control-room.adminSecretKey" . }}
+                path: {{ include "control-room.adminSecretKey" . }}
+        - name: tmp
+          emptyDir: {}
+{{- end }}

@@ -1,0 +1,180 @@
+{{- if and .Values.enabled .Values.relay.enabled }}
+# One hop produces one span.
+#
+# Every trace in Tempo was a single span with nothing to expand, and that
+# is not a tracing fault: a request from traffic-sim straight to
+# control-room-http crosses exactly one L7 proxy, the waypoint, so the
+# waypoint opens a trace, closes it, and that is the whole trace. The
+# Ignition Gateway is not instrumented and adds nothing of its own. The
+# ingress gateway cannot supply the missing hop either - it tunnels
+# straight to the control-room pod over HBONE and never touches the
+# waypoint, which is visible in Prometheus as istio_requests_total with
+# reporter=source and no matching reporter=waypoint series at all.
+#
+# So the second hop has to be a real one. This relay answers on its own
+# Service, which the waypoint intercepts, and forwards upstream, which the
+# waypoint intercepts again. Two L7 hops, two spans, one trace id - the
+# parent/child waterfall the tracing slide is about. It carries the trace
+# context across itself by hand, because a proxy can only continue a trace
+# the application in front of it hands over.
+#
+# This is synthetic traffic, like the rest of this chart. Set
+# relay.enabled=false on a site with real multi-service traffic of its
+# own, which will produce deeper traces without any help.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.relay.name }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/name: {{ .Values.relay.name }}
+    app.kubernetes.io/part-of: oil-and-gas-edge
+    app.kubernetes.io/component: load
+  annotations:
+    # Before the client that calls it. The other way round, the first
+    # requests are connection refused and the error panels open on a spike
+    # that never happened - the same reason the client waits for
+    # control-room.
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  selector:
+    app.kubernetes.io/name: {{ .Values.relay.name }}
+  ports:
+    # Named http, and appProtocol http. The waypoint decides per port
+    # whether to parse the stream as HTTP; on a port it reads as plain TCP
+    # there are no routes, no response codes and no spans, so the extra
+    # hop would add bytes to the graph and nothing to the trace.
+    - name: http
+      appProtocol: http
+      protocol: TCP
+      port: {{ .Values.relay.port }}
+      targetPort: {{ .Values.relay.port }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Values.relay.name }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/name: {{ .Values.relay.name }}
+    app.kubernetes.io/part-of: oil-and-gas-edge
+    app.kubernetes.io/component: load
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  replicas: {{ .Values.relay.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ .Values.relay.name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ .Values.relay.name }}
+        app.kubernetes.io/part-of: oil-and-gas-edge
+        # Kiali labels graph nodes with these two, and Istio takes the
+        # service name it reports to Tempo from the first of them. Without
+        # them the middle of the waterfall is an unnamed "latest" node.
+        app: {{ .Values.relay.name }}
+        version: v1
+    spec:
+      containers:
+        - name: relay
+          image: {{ .Values.image | quote }}
+          # -u, or the log stays in the pipe buffer and `oc logs` shows an
+          # empty stream on a pod that is working perfectly.
+          command: ["python3", "-u", "-c"]
+          args:
+            - |
+              import http.client
+              from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+              UPSTREAM_HOST = {{ .Values.target.host | quote }}
+              UPSTREAM_PORT = {{ int .Values.target.port }}
+              LISTEN_PORT = {{ int .Values.relay.port }}
+              TIMEOUT = {{ int .Values.relay.timeoutSeconds }}
+
+              # The whole point of this process. The waypoint opens the
+              # trace on the inbound hop and writes the context into the
+              # request it hands to us; nothing carries it onwards unless
+              # we do. Drop these and the upstream call arrives with no
+              # context, the waypoint starts a second, unrelated trace,
+              # and Tempo ends up with two single-span traces instead of
+              # one trace with a parent and a child - which is exactly
+              # what the Traces tab looked like before this existed.
+              PROPAGATE = (
+                  "x-request-id",
+                  "x-b3-traceid",
+                  "x-b3-spanid",
+                  "x-b3-parentspanid",
+                  "x-b3-sampled",
+                  "x-b3-flags",
+                  "x-ot-span-context",
+                  "traceparent",
+                  "tracestate",
+                  "b3",
+              )
+
+
+              class Relay(BaseHTTPRequestHandler):
+                  # HTTP/1.0 would close the connection after every reply
+                  # and the waypoint would report a new upstream connection
+                  # per request.
+                  protocol_version = "HTTP/1.1"
+                  server_version = "oilgas-traffic-relay"
+
+                  def do_GET(self):
+                      headers = {}
+                      for name in PROPAGATE:
+                          value = self.headers.get(name)
+                          if value is not None:
+                              headers[name] = value
+                      status = 502
+                      try:
+                          conn = http.client.HTTPConnection(
+                              UPSTREAM_HOST, UPSTREAM_PORT, timeout=TIMEOUT)
+                          try:
+                              # http.client does not chase redirects, which
+                              # is what we want: the Gateway answers 302 on
+                              # / and following it would report a code the
+                              # Gateway never gave this request.
+                              conn.request("GET", self.path, headers=headers)
+                              response = conn.getresponse()
+                              status = response.status
+                              response.read()
+                          finally:
+                              conn.close()
+                      except Exception as exc:
+                          print("[traffic-relay] upstream %s failed: %s"
+                                % (self.path, exc), flush=True)
+                      self.send_response(status)
+                      # Explicit, because HTTP/1.1 with no length and no
+                      # body leaves the client waiting for the timeout.
+                      self.send_header("Content-Length", "0")
+                      self.end_headers()
+
+                  def log_message(self, fmt, *args):
+                      print("[traffic-relay] " + fmt % args, flush=True)
+
+
+              print("[traffic-relay] :%d -> http://%s:%d"
+                    % (LISTEN_PORT, UPSTREAM_HOST, UPSTREAM_PORT), flush=True)
+              ThreadingHTTPServer(("0.0.0.0", LISTEN_PORT), Relay).serve_forever()
+          ports:
+            - name: http
+              containerPort: {{ int .Values.relay.port }}
+          # No httpGet probe on purpose. ignition is an ambient namespace
+          # and the Istio CR here has no global.platform=openshift, so the
+          # kubelet's probe traffic is captured too and every pod that had
+          # one went NotReady with "context deadline exceeded" inside
+          # thirty seconds. See the note on clusterGroup.namespaces in
+          # variants/hub/values-hub.yaml.
+          resources:
+            {{- toYaml .Values.relay.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+{{- end }}

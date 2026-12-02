@@ -49,7 +49,24 @@ spec:
       # "Error 400 getting status", with nothing to suggest the scheme is
       # what is wrong. The certificate is a service-serving one, so the
       # service CA bundle every pod already carries is what validates it.
-      internal_url: {{ printf "https://tempo-%s-gateway.%s.svc.cluster.local:8080/api/traces/v1/%s" .Values.tempo.name .Values.namespace .Values.tempo.multitenancy.tenantName | quote }}
+      #
+      # The /tempo/ suffix is not decoration, and the trailing slash is
+      # half the fix. Under the tenant the gateway mounts two different
+      # APIs side by side: the Jaeger query API at
+      # /api/traces/v1/<tenant>/api/... and Tempo's own HTTP API at
+      # /api/traces/v1/<tenant>/tempo/api/.... Kiali's tempo provider wants
+      # Tempo's, and it builds each query by resolving a *relative*
+      # reference - "api/search", "api/traces/<id>" - against this value.
+      # Relative resolution drops everything after the last slash, so
+      # ".../v1/oilgas/tempo" plus "api/search" comes out as
+      # ".../v1/oilgas/api/search": the suffix is eaten and the query lands
+      # on the Jaeger mount, which answers a bare "404 page not found".
+      # That one string is the whole of what the Traces tab showed, on
+      # every query, while Tempo held the traces all along. With the
+      # trailing slash the same resolution appends instead of replacing.
+      # Probed against the running gateway: .../oilgas/api/search 404s,
+      # .../oilgas/tempo/api/search returns traces.
+      internal_url: {{ printf "https://tempo-%s-gateway.%s.svc.cluster.local:8080/api/traces/v1/%s/tempo/" .Values.tempo.name .Values.namespace .Values.tempo.multitenancy.tenantName | quote }}
       auth:
         type: bearer
         use_kiali_token: true
@@ -58,19 +75,32 @@ spec:
       # gateway's service-serving certificate already validates against the
       # trust store in the Kiali image, so there is nothing left to set.
       #
-      # Liveness is checked against the gateway root, which answers 200.
-      # Kiali's own probe asks Tempo for a status path the gateway does not
-      # expose once it has stripped the tenant prefix, so it always 404s and
-      # Kiali then reports tracing as unavailable and shows nothing. This
-      # proves the tracing service is reachable, not that the tenant holds
-      # data; the queries themselves use the tenant path in internal_url.
+      # Liveness is checked against the gateway root, which answers 200
+      # with its route list. Unset, Kiali pings internal_url itself, and
+      # the gateway mounts nothing at the bare tenant path - probed, it is
+      # another "404 page not found" - so the component shows as
+      # unreachable in the masthead next to a tracing backend that is
+      # answering every query. This proves the service is reachable, not
+      # that the tenant holds data; the queries use internal_url.
       health_check_url: {{ printf "https://tempo-%s-gateway.%s.svc.cluster.local:8080/" .Values.tempo.name .Values.namespace | quote }}
-      # The version probe asks for /api/status/buildinfo. The gateway strips
-      # the tenant prefix before forwarding, and Tempo serves that path at
-      # /status/buildinfo, so the probe 404s — and a failed probe makes
-      # Kiali treat tracing as unavailable and show nothing, even though the
-      # trace queries themselves would have worked.
+      # Same bare path, same 404, this time every fifteen seconds. The
+      # version probe does not ask for /api/status/buildinfo under the
+      # tenant - that one answers 200 - it GETs internal_url itself, where
+      # the gateway serves nothing. Left on, the Kiali log fills with
+      # "tempo version check failed ... code=[404]" on every poll, which
+      # is the first thing anyone grep'ing for a tracing problem will
+      # find, and it is a red herring: the queries beside it all succeed.
       disable_version_check: true
+      {{- if .Values.meshEnrollment.enabled }}
+      # In ambient there is no sidecar, so the spans for a workload are not
+      # emitted by the workload: they are emitted by the waypoint in front
+      # of it and carry the waypoint's service name. Kiali searches Tempo
+      # for the name of whatever is selected, so the Traces tab of the
+      # control room asked for "control-room.ignition", found nothing, and
+      # showed an empty tab beside a Tempo full of that workload's traces.
+      # This tells Kiali to ask for the waypoint instead.
+      use_waypoint_name: true
+      {{- end }}
       # Which tenant Kiali is reading. The gateway already routes by the
       # tenant in the path; this keeps the header consistent with it.
       tempo_config:
@@ -79,4 +109,29 @@ spec:
       internal_url: http://{{ .Values.tempo.service }}:{{ .Values.tempo.queryPort }}
       {{- end }}
       use_grpc: false
+  kiali_feature_flags:
+    ui_defaults:
+      # Kiali's own defaults open the graph on the last minute of traffic
+      # with no namespace selected, and the first screen of the mesh
+      # section is then the "Empty Graph" placeholder. Nothing is broken
+      # when that happens: the proxies are scraped every 30s, so a
+      # one-minute window holds two samples at best and one missed scrape
+      # empties it, and an unselected namespace has nothing to draw at all.
+      # On a demo projector that reads as a dead mesh.
+      #
+      # The Duration the graph and the metric charts open on. Wide enough
+      # that the window always spans several scrapes.
+      metrics_per_refresh: {{ .Values.kiali.uiDefaults.duration | quote }}
+      # Faster than the 1m default so the graph visibly moves while someone
+      # is talking over it, without hammering Thanos.
+      refresh_interval: {{ .Values.kiali.uiDefaults.refreshInterval | quote }}
+      # Preselected in the namespace picker. Left empty, the graph loads
+      # with no namespace chosen and draws nothing however much traffic is
+      # flowing.
+      namespaces:
+        {{- range .Values.kiali.uiDefaults.namespaces }}
+        - {{ . | quote }}
+        {{- end }}
+      tracing:
+        limit: {{ .Values.kiali.uiDefaults.tracingLimit }}
 {{- end }}

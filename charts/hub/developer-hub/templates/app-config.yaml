@@ -76,6 +76,16 @@ data:
                 - group: kubevirt.io
                   apiVersion: v1
                   plural: virtualmachines
+                # The instance as well as the machine. Topology walks
+                # VirtualMachine -> VirtualMachineInstance -> virt-launcher
+                # pod to decide what a VM node is actually running; with the
+                # instances missing that chain stops at the first hop and
+                # each site renders as a bare icon with no pod ring and no
+                # status, which looks like a site that is down. The
+                # ClusterRole in this chart already grants them.
+                - group: kubevirt.io
+                  apiVersion: v1
+                  plural: virtualmachineinstances
                 # The Kafka cluster is a Strimzi custom resource. Without
                 # these the Kubernetes tab on that entity shows the broker
                 # pods but never the cluster or its topics.
@@ -96,6 +106,27 @@ data:
         runIn: local
       publisher:
         type: local
+
+    search:
+      collators:
+        techdocs:
+          # The collator reads each entity's built search_index.json. With
+          # builder: local a site only exists on disk after somebody has
+          # opened it, so the first run after a pod restart always logs
+          # "Index for techdocs was not replaced: indexer received 0
+          # documents" and the in-page search box legitimately finds
+          # nothing. At the upstream ten-minute cadence a page opened during
+          # a walkthrough stays unsearchable for most of it. Seven entities
+          # fetching one JSON file each off local disk costs nothing, so run
+          # it often enough that a page becomes searchable shortly after it
+          # is first viewed.
+          schedule:
+            initialDelay:
+              seconds: 20
+            frequency:
+              minutes: 2
+            timeout:
+              minutes: 5
 
     permission:
       # Every authenticated realm user sees the whole architecture. There is

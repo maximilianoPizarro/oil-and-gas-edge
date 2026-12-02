@@ -44,6 +44,27 @@ kiali:
   name: kiali
   namespace: istio-system
 
+  # What the console opens on. Kiali's own defaults are a one-minute
+  # window with no namespace selected, which on this cluster means the
+  # mesh section greets you with the "Empty Graph" placeholder even while
+  # traffic is flowing.
+  uiDefaults:
+    # The proxies are scraped every 30s (see monitoring.yaml), so a 1m
+    # window is two samples wide and one missed scrape leaves it blank.
+    # Must be one of the durations Kiali's enum accepts: 1m, 2m, 5m, 10m,
+    # 30m, 1h, ... - anything else is rejected by the CRD.
+    duration: 10m
+    # One of pause, manual, 10s, 15s, 30s, 1m, 5m, 15m.
+    refreshInterval: 15s
+    # Preselected namespaces. Both, not just the enrolled one: the ingress
+    # gateway reports from oilgas and is one side of the graph.
+    namespaces:
+      - ignition
+      - oilgas
+    # Traces fetched per query in the Traces tab. Kiali rejects anything
+    # outside 10-1000.
+    tracingLimit: 100
+
 # Where Kiali links for dashboards. It defaults to looking beside itself,
 # which on this cluster is nowhere: the status check then fails on every
 # poll and the "View in Grafana" links lead nowhere.

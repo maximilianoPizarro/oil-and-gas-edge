@@ -28,8 +28,18 @@ metadata:
   name: {{ .name }}
   namespace: {{ .namespace }}
   labels:
-    app.kubernetes.io/name: tracing
+    # The waypoint's own name, not "tracing" like everything else in this
+    # chart. These labels are copied onto the pod the operator generates,
+    # and Istio takes the service name it reports to Tempo from
+    # app.kubernetes.io/name: with the chart's name here, every span the
+    # waypoint produced arrived as "tracing.ignition", so the Tempo
+    # service list, the trace waterfall and Kiali's mesh component list
+    # all named a Helm chart instead of the proxy. Kiali also looks traces
+    # up by this name when use_waypoint_name is on, and it looks for the
+    # waypoint, not for us.
+    app.kubernetes.io/name: {{ .name }}
     app.kubernetes.io/part-of: oil-and-gas-edge
+    app.kubernetes.io/component: waypoint
     # Tells ztunnel which traffic this waypoint handles.
     istio.io/waypoint-for: {{ .waypointFor | default "service" }}
   annotations:

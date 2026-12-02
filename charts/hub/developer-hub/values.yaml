@@ -132,3 +132,18 @@ rhdh:
       # Topology view of those workloads.
       - package: oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/backstage-community-plugin-topology:bs_1.54.9__3.0.7!backstage-community-plugin-topology
         enabled: true
+      # Indexes TechDocs pages into the search backend. The Hub image bundles
+      # only the software-catalog collator, so without this the backend knows
+      # exactly one document type. The search router rejects an unknown type
+      # in the query string rather than ignoring it:
+      #
+      #   types: z.array(z.string().refine(t => Object.keys(types).includes(t)))
+      #
+      # and a failed parse is an InputError, which is HTTP 400. The "Search
+      # within <doc>" box on every TechDocs page sends types[0]=techdocs the
+      # moment it mounts, so every documentation page answered 400 and the box
+      # never returned a result. Nothing in the backend log pointed at it: the
+      # router logs the request only after the schema parses, so a rejected
+      # query left no trace at all.
+      - package: oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/backstage-plugin-search-backend-module-techdocs:bs_1.54.9__0.4.17!backstage-plugin-search-backend-module-techdocs
+        enabled: true

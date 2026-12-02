@@ -2,6 +2,15 @@ Device events publisher in {{ .Release.Namespace }}.
 
 Bootstrap: {{ .Values.kafka.bootstrap }}
 Fan-in topic: {{ .Values.kafka.eventsTopic }}
+Scan interval: {{ .Values.intervalSeconds }}s
 
 Each message is JSON with site, device, tag, value and ts. The Kafka key is the device name.
+The ts is taken at the moment the reading is written, not once per scan, so it matches when the broker saw it.
 The stock Ignition image has no Kafka module, so this Deployment emits the same tag names as the Programmable Device Simulators.
+
+One kafka-console-producer process is held open per topic for the life of the pod. Starting one per
+message cost 4.4 CPU-seconds each and pinned the container in CFS throttle; see publish.sh.
+
+Rate from the broker:
+  oc exec -n {{ .Release.Namespace }} oilgas-dual-role-0 -c kafka -- \
+    /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic 'oilgas.devices.*'

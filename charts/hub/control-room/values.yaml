@@ -70,6 +70,86 @@ devices:
         5000,temperature,19,Good
         5000,leak-indicator,0,Good
 
+# TRIAL WORKAROUND. This is not licensing and it does not pretend to be.
+#
+# An unlicensed Ignition 8.3 Gateway runs for 7200 seconds at a time and
+# then halts module runtime. The three simulator devices above stay listed
+# and stay enabled, but stop communicating, so every tag goes stale and
+# there is no live process data behind the whole SCADA story; a
+# trial-expired banner also sits across the Gateway UI. The clock is kept
+# on the data PVC, so restarting the pod does not clear it - the Gateway
+# comes back up already expired.
+#
+# What this does is press the same "Reset Trial" button an operator presses
+# in the Gateway, so nobody has to watch a clock during a demo. It buys
+# another 7200 seconds and nothing else: it grants no licence, unlocks no
+# module, and lifts no trial restriction.
+#
+# It is a watcher rather than a scheduled top-up because the Gateway only
+# accepts POST /data/api/v1/trial once the trial has actually expired; it
+# answers 403 to the identical request while the clock is still running.
+# That is measured, not assumed - the evidence is in the header of
+# templates/trial-reset-configmap.yaml. So the pod sleeps until just past
+# the known expiry, resets, and goes back to sleep. The Gateway is expired
+# for about two seconds every two hours instead of not at all, and that is
+# the best this endpoint allows.
+#
+# On a licensed install set enabled: false and apply the real licence
+# through the subchart instead - ignition.gateway.licensing.leasedActivation
+# (8-digit key and activation token from a Secret) or
+# ignition.gateway.licensing.certificateActivation.
+#
+# Ruled out before settling on this, so nobody re-walks it:
+#   - gwcmd.sh in the image has --activate and --uselicense, but both want
+#     a real CD key or a .ipl file. There is no trial verb.
+#   - Maker edition still has to be activated against an Inductive
+#     Automation account, needs outbound internet, and caps the Gateway at
+#     Perspective with a tag limit, which would cut the demo down.
+#   - Nothing in the 8.3 image - env var, config file, commissioning
+#     setting - changes the trial length.
+trialReset:
+  enabled: true
+
+  # How long to sleep when the expiry is further off than this. The pod
+  # normally sleeps straight to the expiry, so this only governs how fast
+  # it notices a Gateway that restarted and came back already expired -
+  # which is how this one came up this morning.
+  pollCeilingSeconds: 60
+
+  # Backoff after anything that failed. Short, because every second spent
+  # backing off is a second the devices are not communicating.
+  retrySeconds: 15
+
+  # Per-request ceiling. Without one, a Gateway that accepts the connection
+  # and then stops talking parks the watcher forever and the trial lapses
+  # with the pod still reading Running.
+  httpTimeoutSeconds: 30
+
+  # Same image as traffic-sim, so the node already has it cached.
+  image: registry.access.redhat.com/ubi9/ubi:latest
+
+  # Gateway admin created at commissioning. The password is never read
+  # here: the Secret below is mounted into the pod as a file and the file
+  # is handed straight to curl on stdin.
+  adminUsername: admin
+
+  # Empty means the Secret the Ignition subchart creates at commissioning,
+  # <fullname>-gateway-admin-password. Set it only if the Gateway admin
+  # lives in a Secret this chart did not create.
+  adminSecretName: ""
+
+  # Empty means http://<httpService.name>:<httpService.port>. The subchart's
+  # own Service is headless, which is a poor target for a plain curl.
+  gatewayUrl: ""
+
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 128Mi
+
 # Subchart: inductiveautomation/ignition 0.2.5
 ignition:
   fullnameOverride: control-room

@@ -1,0 +1,231 @@
+{{- if .Values.trialReset.enabled }}
+# TRIAL WORKAROUND, not licensing. See trialReset in values.yaml for what
+# this buys and what it deliberately does not.
+#
+# The reset itself is one request: POST /data/api/v1/trial. Everything
+# around it in this script is there because of two things the Gateway
+# turned out to require, neither of them guessable.
+#
+# 1. The route wants a browser session, not a token.
+#
+#    Unauthenticated it answers 401. HTTP Basic also answers 401 - the
+#    Gateway has no basic realm, and the Jetty error page it returns
+#    carries no WWW-Authenticate header at all, so a basic-auth attempt
+#    looks indistinguishable from a wrong password. An X-Ignition-API-Token
+#    (the header the configuration API wants, and the reason the device
+#    connections in this chart are staged as files rather than POSTed) is
+#    not what this route accepts either. Logged in but with no CSRF header
+#    it answers 403. Those two codes are the whole diagnosis: 401 means the
+#    session never formed, 403 means it formed and X-CSRF-Token was wrong.
+#
+#    Ignition 8.3 fronts the Gateway with an internal OIDC IdP, so
+#    /data/app/login bounces to /idp/<name>/authn/login, the credentials go
+#    to submit-challenge/basic as JSON, the token that comes back has to be
+#    fed to /idp/<name>/oidc/auth to redeem the authorization code, and only
+#    then does /data/app/session hand out the csrfToken the POST needs.
+#    That sequence is read out of the Gateway's own
+#    res/sys/js/gateway/ia-gateway.js, not invented here.
+#
+# 2. The Gateway only allows the reset once the trial has ACTUALLY expired.
+#
+#    This is why this is a watcher and not the CronJob it looks like it
+#    should be. A reset while the trial is still counting down is refused
+#    with 403 - the same 403 a missing CSRF token gives, which is what
+#    makes it so easy to misread. Measured on this Gateway: with
+#    expired=true the POST returns 200 and the Gateway logs "Trial time
+#    reset. Time remaining = 7200"; with expired=false the identical
+#    request from the identical session returns 403, while a control
+#    mutation (POST /data/api/v1/encryption/encrypt) on that same session
+#    returns 200 and returns 403 only when the CSRF header is removed. So
+#    the session is fine and the refusal belongs to the trial route.
+#
+#    A job that topped the clock up every half hour would therefore have
+#    failed every single run, and the demo would have died at the two-hour
+#    mark with a log full of 403s that read like an auth problem.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: control-room-trial-reset
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: control-room
+    app.kubernetes.io/part-of: oil-and-gas-edge
+    app.kubernetes.io/component: trial-reset
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+data:
+  reset.sh: |
+    #!/bin/sh
+    # TRIAL WORKAROUND. Resets the Ignition trial clock the moment it runs
+    # out. Grants no licence and lifts no trial restriction.
+    #
+    # No set -e. This process has to outlive every transient failure the
+    # cluster can throw at it; the one outcome worse than a failed reset is
+    # a watcher that exited during the one minute it was needed.
+    set -u
+
+    JAR=/tmp/ignition-session
+    CHALLENGE=/tmp/challenge.json
+    DEVICES=/tmp/devices.json
+
+    log() { echo "[trial-reset] $(date -u '+%Y-%m-%dT%H:%M:%SZ') $*"; }
+
+    # Flattened so the field greps work: the Gateway pretty-prints its JSON
+    # and a line-oriented sed would never see two fields at once.
+    get_trial() {
+      curl -sS --max-time "$HTTP_TIMEOUT" "$GATEWAY_URL/data/api/v1/trial" | tr -d ' \t\n'
+    }
+
+    # Leaves an authenticated session in $JAR and its token in $CSRF.
+    login() {
+      CSRF=""
+      rm -f "$JAR"
+
+      # The IdP puts a one-shot token in the URL it redirects to, and the
+      # rest of the flow is rebuilt from that query string, so the IdP name
+      # is never hardcoded here.
+      LOGIN_URL=$(curl -sS -c "$JAR" -b "$JAR" -L --max-time "$HTTP_TIMEOUT" \
+        -o /dev/null -w '%{url_effective}' "$GATEWAY_URL/data/app/login") || return 1
+      case "$LOGIN_URL" in
+        *"/authn/login?"*) ;;
+        *) log "did not reach the IdP login form: ${LOGIN_URL%%\?*}"; return 1 ;;
+      esac
+
+      QS=${LOGIN_URL#*\?}
+      IDP=$(printf '%s' "$LOGIN_URL" | sed -n 's#.*\(/idp/[^/]*\)/authn/login.*#\1#p')
+      TOKEN=$(printf '%s' "$QS" | tr '&' '\n' | sed -n 's/^token=//p')
+      if [ -z "$IDP" ] || [ -z "$TOKEN" ]; then
+        log "no IdP path or login token in the redirect"
+        return 1
+      fi
+
+      # The body goes in on stdin rather than curl -d on purpose: curl's
+      # argv is readable from /proc and turns up in any process listing or
+      # core dump, and -d would put the Gateway admin password there.
+      # printf is a shell builtin, so building the body costs no argv either.
+      #
+      # The password is JSON-escaped first. A generated password can carry a
+      # quote or a backslash, and an unescaped one makes the body malformed
+      # JSON, which the IdP rejects with a 400 that looks exactly like a
+      # wrong password.
+      PASSWORD=$(sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' "$ADMIN_PASSWORD_FILE")
+      printf '{"token":"%s","rememberMe":false,"challenge":{"username":"%s","password":"%s"}}' \
+        "$TOKEN" "$ADMIN_USERNAME" "$PASSWORD" \
+        | curl -sS -c "$JAR" -b "$JAR" --max-time "$HTTP_TIMEOUT" -o "$CHALLENGE" \
+            -H 'Content-Type: application/json' -X POST --data-binary @- \
+            "$GATEWAY_URL$IDP/authn/submit-challenge/basic" || { unset PASSWORD; return 1; }
+      unset PASSWORD
+      # Flattened before matching. The Gateway pretty-prints some of its
+      # JSON and not other parts, and a check for the literal "success":true
+      # silently reads every pretty-printed answer as a rejected login.
+      # Never print this value: on success it carries the redemption token.
+      CH=$(tr -d ' \t\n' < "$CHALLENGE")
+      case "$CH" in
+        *'"success":true'*) ;;
+        *) log "the Gateway rejected the admin credentials"; return 1 ;;
+      esac
+
+      # Redeem the authorization code. The challenge hands back a fresh
+      # token that replaces the one from the first redirect; reusing the old
+      # one lands back on the login form with no session and no error.
+      NEWTOKEN=$(printf '%s' "$CH" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+      NEWQS=$(printf '&%s' "$QS" | sed -e 's/&token=[^&]*//g')
+      curl -sS -c "$JAR" -b "$JAR" -L --max-time "$HTTP_TIMEOUT" -o /dev/null \
+        "$GATEWAY_URL$IDP/oidc/auth?${NEWQS#&}&token=$NEWTOKEN" || return 1
+
+      # Flattened for the same reason as the challenge above: whether a
+      # given Gateway answer is pretty-printed is not something to bet the
+      # licence clock on.
+      CSRF=$(curl -sS -b "$JAR" -c "$JAR" --max-time "$HTTP_TIMEOUT" \
+        -H 'Accept: application/json' "$GATEWAY_URL/data/app/session" \
+        | tr -d ' \t\n' | sed -n 's/.*"csrfToken":"\([^"]*\)".*/\1/p')
+      [ -n "$CSRF" ] || { log "logged in but the session carries no CSRF token"; return 1; }
+      return 0
+    }
+
+    # Reports what the Gateway thinks of the devices. This is the field the
+    # Device Connections page renders as CONNECTED/FAULTED, and it is the
+    # only reason the trial clock matters at all: on expiry module runtime
+    # halts and the simulators stop communicating while still being listed
+    # as enabled.
+    report_devices() {
+      curl -sS -b "$JAR" -c "$JAR" --max-time "$HTTP_TIMEOUT" -o "$DEVICES" \
+        -H "X-CSRF-Token: $CSRF" \
+        "$GATEWAY_URL/data/api/v1/resources/list/com.inductiveautomation.opcua/device" \
+        || { log "WARNING: could not read device status"; return 0; }
+      DFLAT=$(tr -d ' \t\n' < "$DEVICES")
+      RUNNING=$(printf '%s' "$DFLAT" | grep -o '"healthy":true' | wc -l | tr -d ' ')
+      TOTAL=$(printf '%s' "$DFLAT" | grep -o '"com.inductiveautomation.opcua/device"' | wc -l | tr -d ' ')
+      log "devices communicating: ${RUNNING}/${TOTAL}"
+      [ "$RUNNING" = "$TOTAL" ] || log "WARNING: a device is listed but is not communicating"
+    }
+
+    # Verify the credentials now rather than at the first expiry. A rotated
+    # admin password would otherwise sit undetected for up to two hours and
+    # then surface as a dead demo, with the only clue a 401 in a log nobody
+    # is watching.
+    until login; do
+      log "cannot authenticate to the Gateway yet, retrying in ${RETRY_SECONDS}s"
+      sleep "$RETRY_SECONDS"
+    done
+    log "authenticated to $GATEWAY_URL as $ADMIN_USERNAME"
+    report_devices
+
+    while true; do
+      FLAT=$(get_trial)
+      EXPIRED=$(printf '%s' "$FLAT" | sed -n 's/.*"expired":\([a-z]*\).*/\1/p')
+      LEFT=$(printf '%s' "$FLAT" | sed -n 's/.*"trialSecondsLeft":\([0-9]*\).*/\1/p')
+
+      if [ -z "$EXPIRED" ]; then
+        log "no answer from the trial endpoint, retrying in ${RETRY_SECONDS}s"
+        sleep "$RETRY_SECONDS"
+        continue
+      fi
+
+      if [ "$EXPIRED" = "false" ]; then
+        # Sleep to just past the expiry instead of polling blindly, so the
+        # Gateway spends seconds expired rather than most of a poll
+        # interval. Capped, because the Gateway can come back from a
+        # restart already expired and a long sleep would miss it.
+        WAIT=$POLL_CEILING_SECONDS
+        if [ "${LEFT:-0}" -lt "$POLL_CEILING_SECONDS" ]; then
+          WAIT=$(( ${LEFT:-0} + 2 ))
+          # Logged only on the run-up to an expiry, not on every poll, so
+          # the log stays readable and the one line anybody needs - the
+          # countdown the reset is timed against - is actually findable.
+          log "trial expires in ${LEFT}s, waking in ${WAIT}s to reset it"
+        fi
+        [ "$WAIT" -ge 1 ] || WAIT=1
+        sleep "$WAIT"
+        continue
+      fi
+
+      log "trial expired, resetting"
+      if ! login; then
+        sleep "$RETRY_SECONDS"
+        continue
+      fi
+      CODE=$(curl -sS -b "$JAR" -c "$JAR" --max-time "$HTTP_TIMEOUT" \
+        -o /dev/null -w '%{http_code}' \
+        -H "X-CSRF-Token: $CSRF" -X POST "$GATEWAY_URL/data/api/v1/trial")
+      if [ "$CODE" != "200" ]; then
+        log "the reset was refused with HTTP $CODE, retrying in ${RETRY_SECONDS}s"
+        sleep "$RETRY_SECONDS"
+        continue
+      fi
+
+      # Re-read rather than trust the POST. A 200 that left the Gateway
+      # expired is the failure worth catching, because every later symptom
+      # looks like a broken demo and nothing points back here.
+      FLAT=$(get_trial)
+      EXPIRED=$(printf '%s' "$FLAT" | sed -n 's/.*"expired":\([a-z]*\).*/\1/p')
+      LEFT=$(printf '%s' "$FLAT" | sed -n 's/.*"trialSecondsLeft":\([0-9]*\).*/\1/p')
+      if [ "$EXPIRED" != "false" ]; then
+        log "the Gateway accepted the reset but still reads expired"
+        sleep "$RETRY_SECONDS"
+        continue
+      fi
+      log "trial reset, ${LEFT}s remaining"
+      report_devices
+    done
+{{- end }}

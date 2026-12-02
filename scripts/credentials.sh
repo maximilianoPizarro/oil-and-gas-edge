@@ -183,24 +183,73 @@ section "Field VM guest" "${vm_names:-wellpad-north, compressor-station, pipelin
   "SSH on the guest. hmi-kiosk is Firefox only and does not join Gateway Network."
 
 # --- Vault ------------------------------------------------------------------
+# This was the only entry that always printed "(not created yet)", and the
+# token had in fact existed since install. The search looked only in
+# namespace vault, and nothing ever writes it there. `vault operator init`
+# is run once by the framework's imperative job, which stores that command's
+# whole JSON output - unseal keys and root token in a single blob - in
+# Secret vaultkeys, in the imperative namespace beside the job rather than
+# beside Vault. Resolve the namespace by Secret name so a cluster that
+# renames it still works.
 vault_token=""
 vault_note=""
 if oc get ns vault >/dev/null 2>&1; then
-  for pair in \
-    "vault-unseal-keys:rootToken" \
-    "vault-unseal-keys:vault-root" \
-    "vault-keys:rootToken" \
-    "vault-init:root_token" \
-    "vault-root:token"
-  do
-    vname=${pair%%:*}
-    vkey=${pair#*:}
-    vault_token=$(secret_key vault "$vname" "$vkey")
-    if [ -n "$vault_token" ]; then
-      vault_note="Secret vault/${vname} key ${vkey}."
-      break
-    fi
-  done
-  section "Vault" "https://vault.${domain}" "root" "${vault_token:-$missing}" \
-    "${vault_note:-No known root-token Secret in namespace vault.}"
+  vk_ns=$(secret_ns vaultkeys)
+  if [ -n "$vk_ns" ]; then
+    # One key holding JSON, not a key per value, so the token has to be cut
+    # out of it. sed rather than jq: nothing else in this script needs jq
+    # and it is not installed on a stock bastion.
+    vault_token=$(secret_key "$vk_ns" vaultkeys vault_data_json \
+      | sed -n 's/.*"root_token"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+    [ -n "$vault_token" ] && vault_note="Secret ${vk_ns}/vaultkeys, key vault_data_json, field root_token. The unseal keys are in that same JSON."
+  fi
+
+  # Flat keys next to Vault, from installs that predate the imperative job.
+  if [ -z "$vault_token" ]; then
+    for pair in \
+      "vault-unseal-keys:rootToken" \
+      "vault-unseal-keys:vault-root" \
+      "vault-keys:rootToken" \
+      "vault-init:root_token" \
+      "vault-root:token"
+    do
+      vname=${pair%%:*}
+      vkey=${pair#*:}
+      vault_token=$(secret_key vault "$vname" "$vkey")
+      if [ -n "$vault_token" ]; then
+        vault_note="Secret vault/${vname} key ${vkey}."
+        break
+      fi
+    done
+  fi
+
+  # The host is vault-vault.<domain>: the Route is named vault inside
+  # namespace vault and OpenShift builds the host from both. The guess of
+  # vault.<domain> printed a hostname that does not resolve.
+  vault_host=$(route_host vault vault)
+  [ -z "$vault_host" ] && vault_host="vault-vault.${domain}"
+
+  if [ -n "$vault_token" ]; then
+    section "Vault" "https://${vault_host}" "root" "$vault_token" "$vault_note"
+  else
+    # Only two of these three are "not created yet". Saying that for all of
+    # them sent readers hunting for an init job that had already run and
+    # succeeded, when the real answer was that the Secret is gone and the
+    # token has to be reminted.
+    vault_pod=$(oc get pods -n vault -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+    vault_inited=""
+    [ -n "$vault_pod" ] && vault_inited=$(oc exec -n vault "$vault_pod" -- vault status -format=json 2>/dev/null \
+      | sed -n 's/.*"initialized"[[:space:]]*:[[:space:]]*\(true\|false\).*/\1/p' | head -n 1)
+    case "$vault_inited" in
+      true)
+        section "Vault" "https://${vault_host}" "root" "(not recoverable)" \
+          "Vault is initialised, so a root token was issued at install, but no Secret on this cluster still holds it. Mint a new one with 'vault operator generate-root' and the unseal keys." ;;
+      false)
+        section "Vault" "https://${vault_host}" "root" "$missing" \
+          "Vault is running but not initialised. The root token is issued by 'vault operator init', which the framework's vault-init job runs." ;;
+      *)
+        section "Vault" "https://${vault_host}" "root" "(unknown)" \
+          "Could not reach Vault to tell whether it is initialised. The token belongs in Secret vaultkeys, key vault_data_json." ;;
+    esac
+  fi
 fi

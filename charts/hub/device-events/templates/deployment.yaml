@@ -16,6 +16,14 @@ spec:
       app.kubernetes.io/part-of: oil-and-gas-edge
   template:
     metadata:
+      annotations:
+        # The entire behaviour of this workload - the scan rate, the payload,
+        # how the producers are held open - lives in the ConfigMap, and a
+        # ConfigMap edit on its own does not touch the pod template, so Argo
+        # syncs the new script and the pod goes on running the old one with
+        # nothing to show that it has. Hashing the rendered ConfigMap in here
+        # makes a script change a rollout.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
       labels:
         app.kubernetes.io/name: device-events
         app.kubernetes.io/part-of: oil-and-gas-edge
@@ -32,13 +40,20 @@ spec:
               value: {{ .Values.kafka.eventsTopic | quote }}
             - name: INTERVAL_SECONDS
               value: {{ .Values.intervalSeconds | quote }}
+            - name: PRODUCER_HEAP_OPTS
+              value: {{ .Values.producer.heapOpts | quote }}
+            - name: PRODUCER_JVM_OPTS
+              value: {{ .Values.producer.jvmOpts | quote }}
+            - name: PRODUCER_BUFFER_BYTES
+              # int64 before quote, or Helm hands the byte count back through
+              # its JSON round-trip as a float and renders "4.194304e+06",
+              # which the producer rejects as a malformed buffer.memory and
+              # exits before it sends anything.
+              value: {{ .Values.producer.bufferMemoryBytes | int64 | quote }}
+            - name: PRODUCER_LINGER_MS
+              value: {{ .Values.producer.lingerMs | quote }}
           resources:
-            requests:
-              cpu: 50m
-              memory: 128Mi
-            limits:
-              cpu: 500m
-              memory: 512Mi
+            {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
             - name: config
               mountPath: /config

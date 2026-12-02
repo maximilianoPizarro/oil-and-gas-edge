@@ -9,7 +9,52 @@ image:
   tag: ""
   pullPolicy: IfNotPresent
 
-intervalSeconds: 5
+# Seconds between scans of the whole tag table. One scan publishes every tag
+# twice - once to the device topic, once to the fan-in events topic - so with
+# the nine tags below a 1 second scan is 18 messages a second.
+#
+# This used to be 5 and it did not mean anything, because the publisher spent
+# about 160 seconds per scan starting JVMs (see publish.sh). Now that the
+# producers are held open the interval is the thing that actually sets the
+# rate, so treat it as a real knob: the Grafana "Kafka messages per device
+# topic" panel rates over 5 minutes and the Streams console throughput graph
+# buckets per minute, and anything slower than roughly one message per topic
+# per minute draws a stair instead of a line. 1 second is also what a SCADA
+# fast scan class does, so the number is honest as well as legible.
+intervalSeconds: 1
+
+producer:
+  # Tuning for four long-lived console producers sharing one container.
+  #
+  # The stock kafka-console-producer.sh asks for -Xmx512M and kafka-run-class
+  # adds G1 with its own GC threads. Four of those is most of a gigabyte of
+  # heap reservation and a few dozen threads to move 2 KB/s. SerialGC and the
+  # C1-only JIT also cut the cold start that caused all the trouble here from
+  # 4.4 to 3.0 CPU-seconds, measured with `time` on this cluster.
+  heapOpts: "-Xms32m -Xmx96m"
+  jvmOpts: "-server -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Djava.awt.headless=true"
+  # The record accumulator is sized for throughput we do not have; the default
+  # 32 MB per producer would be four times the whole working set we need.
+  bufferMemoryBytes: 4194304
+  # Batch window. Kept short because the payload carries its own ts and the
+  # point of this work was that ts should match when the broker saw it.
+  lingerMs: 100
+
+resources:
+  requests:
+    # Four resident JVMs and a bash loop. Measured on this cluster the
+    # container settles at about 332Mi working set and roughly 1% of a core,
+    # so the old 50m/128Mi request described a workload that no longer
+    # exists - it asked the scheduler to plan for a process that spent its
+    # life starting and killing JVMs.
+    cpu: 100m
+    memory: 384Mi
+  limits:
+    # Startup is the peak: four cold producers at ~3 CPU-seconds each. One
+    # core gets them all up in about a dozen seconds. Steady state is a few
+    # percent of that - the limit is headroom now, not the bottleneck.
+    cpu: "1"
+    memory: 1Gi
 
 # Same tag names as charts/hub/mock-devices. Values oscillate locally so an
 # event is stored even when the HMI is closed. The Ignition image cannot

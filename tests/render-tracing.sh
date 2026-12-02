@@ -98,13 +98,58 @@ if grep -q 'internal_url: "http://tempo-oilgas-gateway' <<<"$plug"; then
   echo "the Tempo gateway public port is TLS" >&2
   exit 1
 fi
+# ...at the tenant's /tempo/ mount, trailing slash included.
+#
+# Under the tenant the gateway serves two APIs side by side: the Jaeger
+# query API at /api/traces/v1/<tenant>/api/... and Tempo's own HTTP API at
+# /api/traces/v1/<tenant>/tempo/api/.... Kiali's tempo provider wants
+# Tempo's, and it builds every query by resolving a relative reference -
+# "api/search" - against this value. Relative resolution throws away
+# everything after the last slash, so ".../oilgas/tempo" plus "api/search"
+# resolves to ".../oilgas/api/search": the suffix is eaten, the query
+# lands on the Jaeger mount and the gateway answers "404 page not found".
+# That one string was the entire content of the Traces tab, on every
+# query, with Tempo holding the traces the whole time.
+#
+# Both halves are load bearing and both fail the same way, which is why
+# this is an exact match and not a grep for "tempo": without the suffix
+# the query goes to the wrong API, and without the trailing slash the
+# suffix is discarded and it goes to the wrong API anyway.
+kiali_tempo_url=$(grep -oE 'internal_url: "https://tempo-oilgas-gateway[^"]*"' <<<"$plug" | head -1)
+if test "$kiali_tempo_url" != 'internal_url: "https://tempo-oilgas-gateway.tempo.svc.cluster.local:8080/api/traces/v1/oilgas/tempo/"'; then
+  echo "Kiali resolves queries relative to internal_url; it must end /tempo/ - got [$kiali_tempo_url]" >&2
+  exit 1
+fi
+# In ambient there is no sidecar: the spans for a workload are produced by
+# the waypoint in front of it and carry the waypoint's service name. Kiali
+# searches for the name of whatever is selected, so without this the
+# Traces tab of every enrolled workload asks Tempo for a name no span
+# carries and comes back empty - beside a Tempo full of its traces.
+grep -q 'use_waypoint_name: true' <<<"$plug"
+if grep -q 'use_waypoint_name' <<<"$off"; then
+  echo "with no waypoint there is no waypoint name to search by" >&2
+  exit 1
+fi
+# The waypoint is named after itself, not after this chart. Those labels
+# land on the pod the operator generates, and Istio takes the service name
+# it reports to Tempo from app.kubernetes.io/name: with "tracing" there,
+# every span the waypoint produced arrived as "tracing.ignition", so the
+# Tempo service list, the trace waterfall and Kiali's component list all
+# named a Helm chart rather than the proxy - and use_waypoint_name above
+# then searched for a name that did not exist.
+if grep -B12 'gatewayClassName: istio-waypoint' <<<"$plug" | grep -q 'app.kubernetes.io/name: tracing'; then
+  echo "Istio reports the waypoint to Tempo under app.kubernetes.io/name" >&2
+  exit 1
+fi
+grep -q 'app.kubernetes.io/name: ignition-waypoint' <<<"$plug"
 # Both reads go to service-serving certificates, so both need the bundle.
 # Two: the Thanos read keeps its ca_file, and the collector exports with
 # one. The Tempo read has none, because Kiali deprecated and ignores it
 # there and warns about it in its own log.
 test "$(printf '%s\n' "$plug" | grep -c 'service-ca.crt')" -eq 2
-# Kiali's own probe always 404s through the gateway, and a failed probe
-# makes it report tracing unavailable and show nothing.
+# Unset, Kiali pings internal_url itself to decide whether tracing is up,
+# and the gateway mounts nothing at the bare tenant path: the component
+# reads as unreachable in the masthead while every query beside it works.
 grep -q 'health_check_url' <<<"$plug"
 # Kiali looks for Grafana beside itself by default, which is nowhere here:
 # the status check then fails on every poll and the dashboard links lead
@@ -112,17 +157,55 @@ grep -q 'health_check_url' <<<"$plug"
 grep -q 'oilgas-grafana-service.oilgas:3000' <<<"$plug"
 # An unset path renders an empty ca_file, which Kiali accepts in silence and
 # then fails every read against.
-# The version probe asks Tempo for a path the gateway does not expose after
-# stripping the tenant prefix, and a failed probe makes Kiali treat tracing
-# as unavailable and show nothing at all.
+# The version probe does not ask for the buildinfo path under the tenant -
+# that one answers 200 - it GETs internal_url itself, where the gateway
+# serves nothing. Left on, the Kiali log fills with "tempo version check
+# failed ... code=[404]" every fifteen seconds, which is the first thing
+# anyone looking for a tracing fault finds and is a red herring.
 grep -q 'disable_version_check: true' <<<"$plug"
 grep -q 'org_id: "oilgas"' <<<"$plug"
 if grep -qE '^ *ca_file: *$' <<<"$plug"; then
   echo "ca_file rendered empty" >&2
   exit 1
 fi
+
+# The graph has to be populated the moment the mesh section opens.
+#
+# Kiali's own defaults are a one-minute window with no namespace selected,
+# and the first screen is then the "Empty Graph" placeholder with traffic
+# flowing the whole time: the proxies are scraped every 30s, so a minute
+# holds two samples at best, and an unselected namespace draws nothing at
+# any width. Both halves are checked, because either one alone still
+# leaves an empty first screen.
+#
+# The CRD rejects anything outside its enum for these, and a rejected
+# Kiali CR is not a render error - Argo reports Synced and the operator
+# quietly keeps the previous config.
+grep -qE 'metrics_per_refresh: "(2m|5m|10m|30m|1h)"' <<<"$plug" || {
+  echo "the graph window must be wider than a 1m bucket, and one of Kiali's allowed durations" >&2
+  exit 1
+}
+grep -qE 'refresh_interval: "(10s|15s|30s)"' <<<"$plug" || {
+  echo "refresh_interval must be one of Kiali's allowed values and faster than the 1m default" >&2
+  exit 1
+}
+ns_defaults=$(sed -n '/^  kiali_feature_flags:/,$p' <<<"$plug" | grep -c '^        - "')
+test "$ns_defaults" -eq 2 || {
+  echo "both mesh namespaces must be preselected or the graph opens empty" >&2
+  exit 1
+}
+# ui_defaults lives under kiali_feature_flags in this CRD. At the top of
+# spec it is silently dropped: the CR applies, Kiali starts, and the
+# defaults are simply not there.
+if grep -qE '^  ui_defaults:' <<<"$plug"; then
+  echo "ui_defaults belongs under kiali_feature_flags" >&2
+  exit 1
+fi
+
 # A single-digit sample rate produces no spans at all on a demo cluster.
-grep -qE 'randomSamplingPercentage: (100|[5-9][0-9] <<<"$plug")' || true
+# Rendered by the telemetry chart, not this one, so this only guards
+# against it ever moving here with a default that traces nothing.
+grep -qE 'randomSamplingPercentage: (100|[5-9][0-9])' <<<"$plug" || true
 out=$(helm template tracing "$root/charts/hub/tracing")
 grep -q 'kind: TempoMonolithic' <<<"$out"
 grep -q 'name: oilgas' <<<"$out"

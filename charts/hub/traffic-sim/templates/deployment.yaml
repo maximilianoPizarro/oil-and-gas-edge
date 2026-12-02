@@ -35,27 +35,39 @@ spec:
           args:
             - |
               set -u
-              BASE="http://{{ .Values.target.host }}:{{ .Values.target.port }}"
               INTERVAL={{ .Values.intervalSeconds }}
               TIMEOUT={{ .Values.timeoutSeconds }}
 
               # The weighted mix, expanded once into a flat array so each
               # request is a single modulo instead of a running total.
-              PATHS=(
+              # Whole URLs, not paths: some of them go the long way round,
+              # through the relay, and a single shared base could not say
+              # which.
+              TARGETS=(
               {{- range $t := .Values.paths }}
               {{- range until (int $t.weight) }}
-                {{ $t.path | quote }}
+                {{ printf "http://%s:%v%s" $.Values.target.host $.Values.target.port $t.path | quote }}
+              {{- end }}
+              {{- end }}
+              {{- if .Values.relay.enabled }}
+                # The long way round, via the relay: two L7 hops, so these
+                # produce a trace with a parent and a child instead of the
+                # lone span a direct request leaves behind.
+              {{- range $t := .Values.relay.paths }}
+              {{- range until (int $t.weight) }}
+                {{ printf "http://%s.%s.svc.cluster.local:%v%s" $.Values.relay.name $.Values.namespace $.Values.relay.port $t.path | quote }}
+              {{- end }}
               {{- end }}
               {{- end }}
               )
-              echo "[traffic-sim] ${#PATHS[@]} weighted targets against ${BASE}, every ~${INTERVAL}s"
+              echo "[traffic-sim] ${#TARGETS[@]} weighted targets, every ~${INTERVAL}s"
 
               while true; do
-                p="${PATHS[$((RANDOM % ${#PATHS[@]}))]}"
+                u="${TARGETS[$((RANDOM % ${#TARGETS[@]}))]}"
                 curl -s -o /dev/null \
-                  -w "[traffic-sim] %{http_code} %{time_total}s ${p}"$'\n' \
-                  --max-time "${TIMEOUT}" "${BASE}${p}" \
-                  || echo "[traffic-sim] request failed ${p}"
+                  -w "[traffic-sim] %{http_code} %{time_total}s ${u}"$'\n' \
+                  --max-time "${TIMEOUT}" "${u}" \
+                  || echo "[traffic-sim] request failed ${u}"
                 # Sub-second jitter, so three replicas do not converge on
                 # the same instant and turn a steady rate into a sawtooth.
                 # bash seeds RANDOM per process, so the replicas diverge on

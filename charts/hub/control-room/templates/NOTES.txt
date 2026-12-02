@@ -6,6 +6,17 @@ Control-room Ignition installed in {{ .Release.Namespace }}.
 - Shared GAN issuer: {{ .Values.ganIssuerName }}
 
 Field Device Edge sites should dial the GAN Service and trust this issuer.
+{{ if .Values.trialReset.enabled }}
+This Gateway is UNLICENSED. deploy/control-room-trial-reset watches the
+7200-second trial clock and resets it the moment it expires, so module
+runtime does not halt and the simulator devices keep communicating. The
+Gateway refuses a reset before expiry, so it cannot be topped up early.
+That is a workaround, not a licence: apply a real one through
+ignition.gateway.licensing and set trialReset.enabled: false.
+
+  oc logs -n {{ .Release.Namespace }} deploy/control-room-trial-reset
+  oc exec -n {{ .Release.Namespace }} control-room-gateway-0 -c gateway -- curl -s http://localhost:8088/data/api/v1/trial
+{{ end }}
 
 Retrieve the admin password with:
 
