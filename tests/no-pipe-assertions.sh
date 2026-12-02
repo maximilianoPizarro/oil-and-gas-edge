@@ -9,7 +9,7 @@
 #
 # It only fires once the rendered output passes the 64KB pipe buffer, so the
 # assertion passes for months and then one added resource flips it. That is
-# what happened: control-room grew to 72KB when the trial-reset CronJob
+# what happened: control-room grew to 72KB when the trial-reset watcher
 # landed, and render-control-room.sh started insisting the StatefulSet was
 # gone while `helm template | grep` found it on line 1100. console-links is
 # at 56KB and would have been next.
