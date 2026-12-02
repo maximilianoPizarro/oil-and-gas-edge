@@ -120,24 +120,33 @@ section "Developer Hub" "https://${hub_host}" "$op_user" "$op_pw" \
   "Same realm user. The OIDC client secret is not a login."
 
 # --- Grafana ----------------------------------------------------------------
-graf_host=$(route_host oilgas oilgas-grafana)
+graf_ns=$(oc get grafana.grafana.integreatly.org -A -o jsonpath='{.items[0].metadata.namespace}' 2>/dev/null || true)
+graf_name=$(oc get grafana.grafana.integreatly.org -A -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+[ -z "$graf_ns" ] && graf_ns=oilgas
+[ -z "$graf_name" ] && graf_name=oilgas-grafana
+graf_host=$(route_host "$graf_ns" "${graf_name}-route")
+[ -z "$graf_host" ] && graf_host=$(route_host "$graf_ns" "$graf_name")
 [ -z "$graf_host" ] && graf_host="grafana.${domain}"
 graf_user=""
 graf_pw=""
 graf_secret=""
-if oc get ns oilgas >/dev/null 2>&1; then
+if oc get ns "$graf_ns" >/dev/null 2>&1; then
   while read -r graf_secret; do
     [ -z "$graf_secret" ] && continue
-    graf_user=$(secret_key oilgas "$graf_secret" GF_SECURITY_ADMIN_USER)
-    graf_pw=$(secret_key oilgas "$graf_secret" GF_SECURITY_ADMIN_PASSWORD)
+    graf_user=$(secret_key "$graf_ns" "$graf_secret" GF_SECURITY_ADMIN_USER)
+    graf_pw=$(secret_key "$graf_ns" "$graf_secret" GF_SECURITY_ADMIN_PASSWORD)
     if [ -n "$graf_pw" ]; then
       break
     fi
     graf_user=""
     graf_pw=""
-  done < <(oc get secret -n oilgas -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' 2>/dev/null | awk '/admin-credentials$/')
+  done < <(oc get secret -n "$graf_ns" -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' 2>/dev/null | awk '/admin-credentials$/')
 fi
-anon=$(oc get grafana -n oilgas oilgas-grafana -o jsonpath='{.spec.config.auth\.anonymous.enabled}' 2>/dev/null || true)
+# Fully qualified on purpose. Two CRDs answer to "grafanas" on this
+# cluster - the Grafana operator's and one from External Secrets - so the
+# short name resolves to the wrong one and this silently returns nothing,
+# leaving the reader hunting for a password Grafana does not ask for.
+anon=$(oc get grafana.grafana.integreatly.org -n "$graf_ns" "$graf_name"   -o jsonpath='{.spec.config.auth\.anonymous.enabled}' 2>/dev/null || true)
 anon_note=""
 if [ "$anon" = "true" ]; then
   anon_note="Anonymous Viewer is enabled, so the dashboard opens without this password."
