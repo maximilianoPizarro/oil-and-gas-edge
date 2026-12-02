@@ -1,6 +1,6 @@
 # Oil and Gas Edge
 
-Validated Pattern for oil and gas. A control-room Ignition 8.3 Gateway on the OpenShift hub connects over Gateway Network to field sites. Each site is a RHEL virtual machine on OpenShift Virtualization running Red Hat Device Edge (MicroShift) and Ignition Edge. Mock devices are Ignition Programmable Device Simulators. Their events are stored in Kafka. Operators reach the HMI through Red Hat Connectivity Link, with certificates and identity from the same ingredients as [rhbk-cert](https://github.com/maximilianoPizarro/rhbk-cert).
+Validated Pattern for oil and gas. A control-room Ignition 8.3 Gateway on the OpenShift hub connects over Gateway Network to field sites. Each site is a RHEL virtual machine on OpenShift Virtualization running Red Hat Device Edge (MicroShift) and Ignition Edge. Mock devices are Ignition Programmable Device Simulators, staged onto the control-room Gateway as configuration resources before it starts. Their events are stored in Kafka. Operators reach the HMI through Red Hat Connectivity Link, with certificates and identity from the same ingredients as [rhbk-cert](https://github.com/maximilianoPizarro/rhbk-cert).
 
 Repository: [maximilianoPizarro/oil-and-gas-edge](https://github.com/maximilianoPizarro/oil-and-gas-edge).
 
@@ -41,7 +41,7 @@ Keycloak only opens the public door. The Ignition console that lists Gateway Net
 
 A realm import is create-only. Keycloak logs `Realm 'oilgas' already exists. Import skipped` and stops, so once the realm exists, later edits to `oilgas-identity` — a client attribute, a redirect URI, a new client, a user — change nothing, while the import Job still reports Complete and Argo CD still reports the application Synced and Healthy. On a cluster that already has the realm, delete it in Keycloak and let the operator import it again, or apply that one change with `kcadm`.
 
-Developer Hub is the architecture view: the catalog graph for how the parts relate, and the Topology plugin for what is running behind each one. It is a second client of the same realm `oilgas`, so the operator signs in with the same Keycloak account as the HMI. The `oilgas-identity` chart owns that client secret and writes the same value into the realm import and into the Hub's namespace, so the two ends cannot drift apart. The OpenShift console application menu carries a link to each entry point, with the product mark embedded in the `ConsoleLink` rather than fetched over the network.
+Developer Hub is the architecture view: the catalog graph for how the parts relate, and the Topology plugin for what is running behind each one. It is a second client of the same realm `oilgas`, so the operator signs in with the same Keycloak account as the HMI. The `oilgas-identity` chart owns that client secret and writes the same value into the realm import and into the Hub's namespace, so the two ends cannot drift apart. Each component also carries documentation: one mkdocs site per entity under `docs/techdocs/`, which the Hub builds on demand. The OpenShift console application menu carries a link to each entry point, with the product mark embedded in the `ConsoleLink` rather than fetched over the network.
 
 Ansible Automation Platform is not installed. The extension case is a leak indicator on `oilgas.devices.pipeline-segment`: an Event-Driven Ansible rulebook would run a job on the `pipeline-segment` VM, re-run the guest bootstrap, and disable that device through the in-cluster Ignition API. GitOps keeps owning the hub.
 
@@ -90,7 +90,7 @@ It checks the four things that have silently broken an install here: a namespace
 
 ```bash
 cp values-secret.yaml.template ~/values-secret-oil-and-gas-edge.yaml
-# After commissioning, set ignition-api.token
+# Every secret in it generates its own value, so this asks nothing.
 # pattern.sh needs podman. Without it, helm-install the charts. Do not
 # also create Argo Applications for releases Helm already owns.
 bash scripts/prepare-cluster.sh   # KVM emulation, only if no node has /dev/kvm

@@ -83,4 +83,4 @@ oc run kafka-consume -n oilgas --rm -it --restart=Never \
 
 - En el Grafana del template (`https://grafana-observability.<domain>`, usuario `admin`, contraseña `openshift`), el dashboard `oil-and-gas-edge` muestra la tasa y la latencia del HTTPRoute de Ignition, y mensajes por tópico.
 
-El Job `register-mock-devices` necesita el token de la API de Ignition en el secret `control-room-ignition-api-token` (Vault, secreto `ignition-api`, campo `token`). El token se crea en el Gateway después del commissioning. En cada VM de campo, si el registro del simulador queda en WARN, el mismo archivo queda en `/etc/oilgas/mock-device.json` y se vuelve a intentar con `/usr/local/bin/oilgas-bootstrap-edge.sh` cuando `/etc/oilgas/api-token` existe.
+Los tres simuladores de la sala de control son recursos de configuración que un initContainer escribe en el volumen de datos del Gateway antes de que arranque, así que no hacen falta ni token ni llamadas a la API. En cada VM de campo, si el registro del simulador queda en WARN, el archivo sigue en `/etc/oilgas/mock-device.json` y se reintenta con `/usr/local/bin/oilgas-bootstrap-edge.sh` cuando `/etc/oilgas/api-token` existe.

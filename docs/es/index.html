@@ -315,11 +315,10 @@
     <pre><code>values-global.yaml                 # nombre del patrón + main.variant: hub
 pattern-metadata.yaml
 variants/hub/values-hub.yaml       # aplicaciones y suscripción a AMQ Streams
-charts/hub/control-room/           # Ignition 0.2.5 + SCC + Services GAN y HTTP
+charts/hub/control-room/           # Ignition 0.2.5 + SCC + Services GAN y HTTP + simuladores
 charts/hub/oilgas-gateway/         # Gateway, TLSPolicy, HTTPRoute, AuthPolicy
 charts/hub/oilgas-identity/        # realm oilgas, client ignition-hmi
 charts/hub/device-certs/           # oilgas-device-ca, PushSecret, ExternalSecret
-charts/hub/mock-devices/           # registro del Programmable Device Simulator
 charts/hub/kafka/                  # clúster KRaft de un nodo y tópicos
 charts/hub/device-events/          # publicador de eventos de dispositivo
 charts/hub/telemetry/              # Istio Telemetry + dashboard de Grafana
@@ -347,10 +346,9 @@ docs/sizing.md</code></pre>
         <tr><td><code>6</code></td><td><strong>oilgas-identity</strong></td><td><code>keycloak</code></td><td>Realm <code>oilgas</code>, client <code>ignition-hmi</code>, el client confidencial <code>developer-hub</code> y el Job que converge el realm después del primer import.</td></tr>
         <tr><td><code>7</code></td><td><strong>device-certs</strong></td><td><code>oilgas</code></td><td>ClusterIssuer <code>oilgas-device-ca</code>, un Certificate por sitio, PushSecret a Vault y ExternalSecret de vuelta al borde.</td></tr>
         <tr><td><code>9</code></td><td><strong>kafka</strong></td><td><code>oilgas</code></td><td>Clúster KRaft de un nodo <code>oilgas</code>, cuatro tópicos, PodMonitor del exporter JMX.</td></tr>
-        <tr><td><code>10</code></td><td><strong>control-room</strong></td><td><code>ignition</code></td><td>Ignition 8.3 Standard, SCC <code>ignition</code>, Service GAN <code>:8060</code>, Service HTTP <code>:8088</code>.</td></tr>
+        <tr><td><code>10</code></td><td><strong>control-room</strong></td><td><code>ignition</code></td><td>Ignition 8.3 Standard, SCC <code>ignition</code>, Service GAN <code>:8060</code>, Service HTTP <code>:8088</code>, y los tres simuladores depositados en el volumen de datos.</td></tr>
         <tr><td><code>11</code></td><td><strong>oilgas-gateway</strong></td><td><code>oilgas</code></td><td>Gateway de Istio, TLSPolicy, HTTPRoutes, la OIDCPolicy <code>oilgas-login</code> y el Route passthrough que publica el Gateway en el comodín <code>*.apps</code>. Después de control-room, cuyo Service enruta.</td></tr>
         <tr><td><code>12</code></td><td><strong>kafka-console</strong></td><td><code>oilgas</code></td><td>Consola de Streams para el clúster <code>oilgas</code>.</td></tr>
-        <tr><td><code>15</code></td><td><strong>mock-devices</strong></td><td><code>ignition</code></td><td>Job que publica tres Programmable Device Simulators contra la API de configuración.</td></tr>
         <tr><td><code>16</code></td><td><strong>device-events</strong></td><td><code>oilgas</code></td><td>Publicador que escribe una muestra cada 5 s en los tópicos por sitio y en <code>oilgas.devices.events</code>.</td></tr>
         <tr><td><code>17</code></td><td><strong>telemetry</strong></td><td><code>oilgas</code></td><td>Telemetry de Istio, la instancia de Grafana con su datasource de Thanos, y el dashboard.</td></tr>
         <tr><td><code>18</code></td><td><strong>mesh-console</strong></td><td><code>openshift-operators</code></td><td>Plugin de consola de OpenShift Service Mesh.</td></tr>
@@ -414,7 +412,7 @@ docs/sizing.md</code></pre>
       <ol>
         <li>En el Ignition de sala de control, <strong>Config → Networking → Gateway Network</strong> lista una conexión entrante desde <code>wellpad-north</code> (y los otros sitios cuando sus VMs terminan el bootstrap). Esa fila es el dispositivo MicroShift. No requiere el token de API. <strong>Designer → Connections</strong> es otra página: lista sesiones del Designer de Ignition y queda vacía hasta que alguien abre el Designer.</li>
         <li><strong>Connections → Devices</strong> en ese gateway de borde muestra el simulador programable de ese sitio. El script del borde lo registra solo después de que exista <code>/etc/oilgas/api-token</code> en el guest. Hay que crear ese token en la UI del Gateway de borde y volver a correr <code>/usr/local/bin/oilgas-bootstrap-edge.sh</code>.</li>
-        <li>El Job del hub <code>register-mock-devices</code> registra los mismos tres simuladores en la sala de control. Sigue fallando hasta que Vault <code>ignition-api/token</code> esté cargado. Es una segunda vista de los mismos tags, no un reemplazo de la fila de Gateway Network.</li>
+        <li>La sala de control lleva los mismos tres simuladores, depositados en su volumen de datos como recursos de configuración antes de que arranque el Gateway. Es una segunda vista de los mismos tags, no un reemplazo de la fila de Gateway Network.</li>
       </ol>
     </div>
 
@@ -651,6 +649,14 @@ oc get externalsecret -n oilgas-edge</code></pre>
       el navegador vuelve de Keycloak y el login falla sin que nada indique que falta una entidad.
     </p>
     <p>
+      Cada componente lleva además documentación. Las páginas viven en <code>docs/techdocs/</code>, un
+      sitio mkdocs por entidad, y el Hub las compila bajo demanda con el mkdocs que trae. Se referencian por
+      URL y no de forma relativa, porque el catálogo se monta desde un ConfigMap y una clave de ConfigMap no
+      puede contener barras. Los <code>mkdocs.yml</code> generados usan el tema <code>material</code>
+      directamente: la imagen no tiene el plugin <code>techdocs-core</code>, y nombrar uno que no está
+      rompe el build.
+    </p>
+    <p>
       Los componentes llevan <code>backstage.io/kubernetes-label-selector</code>, no
       <code>backstage.io/kubernetes-id</code>. Nada en este patrón pone una etiqueta
       <code>kubernetes-id</code>, así que la forma por id no matchea ningún recurso y las pestañas Kubernetes
@@ -688,7 +694,7 @@ oc get externalsecret -n oilgas-edge</code></pre>
 oc get clustersecretstore</code></pre>
     <p>
       Los charts esperan un ClusterSecretStore llamado <code>vault-backend</code>. Si el template lo nombró
-      distinto, hay que sobreescribirlo en <code>device-certs</code> y <code>mock-devices</code>.
+      distinto, hay que sobreescribirlo en <code>device-certs</code>.
     </p>
 
     <h3>Revisar el clúster antes de instalar</h3>
@@ -737,9 +743,7 @@ oc get clustersecretstore</code></pre>
 cd oil-and-gas-edge
 cp values-secret.yaml.template ~/values-secret-oil-and-gas-edge.yaml
 
-# ignition-api.token es el único prompt. Guardalo después de comisionar el
-# Gateway de sala de control; device-certs y mock-devices quedan Degraded
-# hasta que los secretos estén en Vault.
+# Cada secreto genera su propio valor, así que esto no pregunta nada.
 ./pattern.sh make install</code></pre>
 
     <h3>Secretos</h3>
@@ -748,17 +752,15 @@ cp values-secret.yaml.template ~/values-secret-oil-and-gas-edge.yaml
       <thead><tr><th>Secreto</th><th>Campo</th><th>Si falta</th><th>Lo usa</th></tr></thead>
       <tbody>
         <tr><td><code>ignition-admin</code></td><td><code>gateway-admin-password</code></td><td>generate</td><td>Login de admin del Gateway de sala de control</td></tr>
-        <tr><td><code>ignition-api</code></td><td><code>token</code></td><td>prompt</td><td>Registro de simuladores contra la API de configuración</td></tr>
         <tr><td><code>keycloak-initial-admin</code></td><td><code>username</code>, <code>password</code></td><td>generate</td><td>Solo si se descomenta la aplicación <code>rhbk-cert</code></td></tr>
         <tr><td><code>keycloak-db-secret</code></td><td><code>username</code>, <code>password</code></td><td>generate</td><td>Solo si se descomenta la aplicación <code>rhbk-cert</code></td></tr>
       </tbody>
     </table>
     </div>
     <div class="callout">
-      <strong>El token de la API es de dos tiempos.</strong> No existe hasta que el Gateway fue comisionado. Se
-      instala, se espera a que levante la sala de control, se crea el token en el Gateway, se guarda en Vault bajo
-      <code>ignition-api/token</code>, y el Job <code>register-mock-devices</code> va a tener éxito en alguno de sus
-      reintentos: el <code>backoffLimit</code> es 30, así que espera.
+      <strong>Nada de esto te pregunta nada.</strong> Cada secreto de arriba genera su propio valor. El token
+      de la API de Ignition que antes se pedía por prompt ya no existe: los simuladores se depositan en el
+      Gateway como recursos de configuración antes de que arranque, así que nadie llama a la API.
     </div>
     <div class="callout">
       <strong>Dos logins, en este orden.</strong> El usuario <code>operator</code> del realm <code>oilgas</code>
@@ -814,30 +816,35 @@ oc get externalsecret,pushsecret -A</code></pre>
 
     <h3>Ignition no muestra ningún dispositivo</h3>
     <p>
-      Los simuladores no son parte del chart de Ignition. El Job <code>mock-devices</code> los publica contra
-      la API de configuración, y necesita un token de API de Ignition que solo existe una vez que lo creás en
-      el Gateway. Hasta que ese token esté en Vault el Job no puede correr, <code>mock-devices</code> queda
-      Degraded por su ExternalSecret, y la sala de control muestra la lista de dispositivos vacía aunque todo
-      lo demás esté sano.
+      Los tres simuladores son recursos de configuración que un initContainer escribe en el volumen de datos
+      del Gateway antes de que arranque. Si la consola no muestra ninguno, revisá que el paso haya corrido y
+      que el Gateway los haya aceptado:
     </p>
-    <pre><code>oc get externalsecret -n ignition control-room-ignition-api-token
-oc get application -n oil-and-gas-edge-hub mock-devices</code></pre>
+    <pre><code>oc logs -n ignition control-room-gateway-0 -c stage-devices
+oc logs -n ignition control-room-gateway-0 -c gateway | grep -i "opcua/device"</code></pre>
+    <p>
+      Un recurso rechazado aparece solo en el log del Gateway, como
+      <code>Extension point '&lt;id&gt;' not found</code> o un mensaje de validación que nombra el campo. Dos
+      cosas con las que es quisquilloso: <code>profile.type</code> lleva el id del extension point del driver
+      (<code>ProgrammableSimulatorDevice</code>), no el nombre visible de la UI; y
+      <code>settings.timeIntervalRate</code> tiene que estar y ser mayor que cero.
+    </p>
+    <p>
+      Ignition lee los recursos de configuración al arrancar e ignora todo lo que se escriba mientras ya está
+      corriendo. Por eso es un initContainer, y por eso un cambio en la lista de dispositivos necesita que se
+      recree el pod del Gateway.
+    </p>
+    <p>
+      La API REST de configuración no es una opción acá, y el patrón ya no lo intenta: autentica únicamente
+      con <code>X-Ignition-API-Token</code>, ese token solo se acuña a mano en el Gateway, y el recurso se
+      llama <code>device</code> y no <code>devices</code>, así que la URL obvia responde 404 con token o sin él.
+    </p>
     <p>
       Las máquinas de campo son otra capa. Cada una bootea RHEL y corre un cloud-init que instala MicroShift
       e Ignition Edge y recién después abre la conexión saliente de Gateway Network, así que una VM en
       <code>Running</code> todavía no es un sitio en la sala de control. Ese bootstrap necesita que el guest
       alcance los repositorios de RHEL.
     </p>
-
-    <h3>register-mock-devices falla una y otra vez</h3>
-    <p>
-      El Job termina con 1 cuando el archivo del token está vacío. Ese es el estado esperado antes de crear el
-      token. Hay que guardarlo en Vault bajo <code>ignition-api/token</code>, confirmar que el ExternalSecret produjo
-      <code>control-room-ignition-api-token</code> en el namespace <code>ignition</code>, y dejar que el Job reintente.
-      Un <code>409</code> de la API se toma como éxito: el dispositivo ya existe.
-    </p>
-    <pre><code>oc logs -n ignition job/register-mock-devices
-oc get secret -n ignition control-room-ignition-api-token</code></pre>
 
     <h3>Un sitio de campo nunca aparece en el Gateway Network</h3>
     <p>
@@ -906,6 +913,45 @@ oc get svc -n oilgas oilgas-gateway-istio</code></pre>
       <code>authentication requires session support</code> en <code>/oidc/start</code> significa que falta
       <code>auth.session.secret</code> en el app-config. Ojo: el app-config de este chart es un montaje
       subPath, que kubelet nunca refresca, así que un cambio ahí necesita que se recree el Deployment.
+    </p>
+
+    <h3>Kiali dice Cannot load the graph</h3>
+    <p>
+      El grafo se construye con métricas, no con trazas. Kiali las lee con su propio ServiceAccount, y el
+      operator lo nombra a partir de sí mismo y no del CR: es <code>kiali-service-account</code>, no
+      <code>kiali</code>. Un rol de monitoreo asociado al nombre equivocado deja a Kiali con 403 contra
+      Thanos, y el único rastro es una línea en su propio log.
+    </p>
+    <pre><code>oc get pod -n istio-system -l app.kubernetes.io/name=kiali -o jsonpath='{.items[0].spec.serviceAccountName}{"
+"}'
+oc logs -n istio-system deploy/kiali | grep -i "Prometheus version"</code></pre>
+    <p><code>bash scripts/preflight.sh</code> compara el nombre configurado contra el pod que corre.</p>
+
+    <h3>Kiali no muestra trazas</h3>
+    <p>
+      Mirá primero el colector: si reporta spans aceptados y enviados sin fallos, la ingesta está bien y el
+      problema está del lado de la lectura.
+    </p>
+    <pre><code>oc exec -n ignition control-room-gateway-0 -c gateway --   curl -s http://oilgas-otel-collector-monitoring.tempo.svc.cluster.local:8888/metrics   | grep -E "accepted_spans|sent_spans|send_failed_spans"</code></pre>
+    <p>
+      Del lado de la lectura hay tres cosas fáciles de errar, y cada una tapa a la siguiente. El gateway de
+      Tempo sirve <strong>TLS</strong> en su puerto público, así que una consulta <code>http</code> se corta
+      y Kiali solo informa <code>Error 400 getting status</code>. El chequeo de disponibilidad propio de
+      Kiali le pide a Tempo una ruta de estado que el gateway no expone una vez que quitó el prefijo del
+      tenant, así que da 404, y un chequeo fallido hace que Kiali declare el tracing no disponible y no
+      muestre nada por bien que funcionen las consultas. Y el muestreo: con un valor de un dígito, un
+      clúster tan tranquilo no produce ningún span.
+    </p>
+
+    <h3>Una pestaña Kubernetes o Topology da error de fetch</h3>
+    <p>
+      <code>self-signed certificate in certificate chain</code> contra <code>kubernetes.default.svc</code>
+      significa que Node no confía en la CA del clúster. El plugin de Kubernetes no aplica el
+      <code>caFile</code> del clúster a su propio cliente HTTPS, así que el contenedor de Developer Hub
+      lleva <code>NODE_EXTRA_CA_CERTS</code>. Una pestaña vacía pero sin error suele ser lo contrario: la
+      entidad nombra un tipo de recurso del que nunca se le avisó al plugin. Un clúster de Kafka es un
+      custom resource de Strimzi, y tiene que figurar tanto en la lista <code>customResources</code> del
+      app-config como en el RBAC del reader.
     </p>
 
     <h3>Los paneles de Grafana están vacíos o dicen bad_data</h3>
@@ -1025,7 +1071,8 @@ sites:
 topics:
   - oilgas.devices.tank-farm</code></pre>
     <p>
-      Después hay que agregar las entradas equivalentes en <code>charts/hub/mock-devices/values.yaml</code> y
+      Después hay que agregar las entradas equivalentes en <code>devices.simulators</code> de
+      <code>charts/hub/control-room/values.yaml</code> y en
       <code>charts/hub/device-events/values.yaml</code>. El ClusterIssuer, el Gateway y el realm ya lo cubren: no hace
       falta configurar nada de certificados ni de identidad.
     </p>
