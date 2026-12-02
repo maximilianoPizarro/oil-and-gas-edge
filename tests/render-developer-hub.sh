@@ -43,7 +43,7 @@ done
 # The architecture graph: the entities and the relations between them.
 printf '%s\n' "$out" | grep -q 'kind: System'
 printf '%s\n' "$out" | grep -q 'kind: Domain'
-for c in control-room device-events mock-devices wellpad-north compressor-station pipeline-segment hmi-kiosk; do
+for c in control-room device-events wellpad-north compressor-station pipeline-segment hmi-kiosk; do
   printf '%s\n' "$out" | grep -q "name: ${c}$"
 done
 printf '%s\n' "$out" | grep -q 'providesApis:'

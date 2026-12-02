@@ -26,6 +26,50 @@ scc:
   enabled: true
   name: ignition
 
+# Simulated field devices, written onto the Gateway data volume as config
+# resources before it starts. This replaces the Job that used to POST them
+# to the configuration API: that API accepts only an X-Ignition-API-Token,
+# which has to be minted by hand in the Gateway, and the path the Job used
+# is not one Ignition 8.3 serves.
+devices:
+  enabled: true
+  configMapName: control-room-devices
+  # Driver extension point id. Not the display name: the Gateway rejects a
+  # wrong value with "Extension point '<id>' not found" in its own log and
+  # nowhere else.
+  driverType: ProgrammableSimulatorDevice
+  # Milliseconds. The Gateway refuses the resource if this is absent or 0.
+  timeIntervalRate: 1000
+  # Each line of a program is offset-ms,tag,value,quality.
+  simulators:
+    - name: wellpad-north
+      description: Upstream well pad
+      program: |
+        0,wellhead-pressure,1450,Good
+        0,flow-rate,120,Good
+        0,tank-level,55,Good
+        5000,wellhead-pressure,1510,Good
+        5000,flow-rate,128,Good
+        5000,tank-level,57,Good
+    - name: compressor-station
+      description: Midstream compression station
+      program: |
+        0,suction-pressure,280,Good
+        0,discharge-pressure,640,Good
+        0,vibration,0.4,Good
+        5000,suction-pressure,295,Good
+        5000,discharge-pressure,670,Good
+        5000,vibration,0.6,Good
+    - name: pipeline-segment
+      description: Pipeline segment
+      program: |
+        0,line-pressure,720,Good
+        0,temperature,18,Good
+        0,leak-indicator,0,Good
+        5000,line-pressure,735,Good
+        5000,temperature,19,Good
+        5000,leak-indicator,0,Good
+
 # Subchart: inductiveautomation/ignition 0.2.5
 ignition:
   fullnameOverride: control-room
@@ -38,6 +82,34 @@ ignition:
       adminUsername: admin
 
   gateway:
+    # Stages the device config resources onto the data volume. It has to be
+    # an initContainer: Ignition reads config resources at startup and
+    # ignores anything written while it is already running, and the only way
+    # to make it re-read without a restart is an authenticated config scan.
+    initContainers:
+      - name: stage-devices
+        image: docker.io/inductiveautomation/ignition:8.3.10
+        imagePullPolicy: IfNotPresent
+        command: ["/bin/sh", "/devices/install.sh"]
+        args:
+          - /usr/local/bin/ignition/data/config/resources/core/com.inductiveautomation.opcua/device
+        volumeMounts:
+          - name: data
+            mountPath: /usr/local/bin/ignition/data
+          - name: oilgas-devices
+            mountPath: /devices
+            readOnly: true
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            cpu: 200m
+            memory: 128Mi
+    volumes:
+      - name: oilgas-devices
+        configMap:
+          name: control-room-devices
     dataVolumeStorageClass: gp3-csi
     dataVolumeStorageSize: 20Gi
     maxRAMPercentage: 75

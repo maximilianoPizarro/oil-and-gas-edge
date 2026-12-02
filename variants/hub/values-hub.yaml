@@ -321,14 +321,6 @@ clusterGroup:
           jsonPointers:
             - /data
 
-    mock-devices:
-      name: mock-devices
-      namespace: ignition
-      argoProject: oilgas
-      path: charts/hub/mock-devices
-      annotations:
-        argocd.argoproj.io/sync-wave: "15"
-
     device-events:
       name: device-events
       namespace: oilgas

@@ -53,11 +53,10 @@ Field VMs default to 4 vCPU / 16 GiB, 80 GiB root and 40 GiB data.
 values-global.yaml                 # pattern name + main.variant: hub
 pattern-metadata.yaml
 variants/hub/values-hub.yaml       # oil and gas applications, AMQ Streams subscription
-charts/hub/control-room/           # Ignition 0.2.5 + SCC + GAN and HTTP Services
+charts/hub/control-room/           # Ignition 0.2.5 + SCC + GAN and HTTP Services + device simulators
 charts/hub/oilgas-gateway/         # Gateway, TLSPolicy, HTTPRoute, AuthPolicy
 charts/hub/oilgas-identity/        # realm oilgas, client ignition-hmi
 charts/hub/device-certs/           # oilgas-device-ca, PushSecret, ExternalSecret
-charts/hub/mock-devices/           # Programmable Device Simulator registration
 charts/hub/kafka/                  # single-node KRaft cluster and topics
 charts/hub/device-events/          # publisher for device events
 charts/hub/telemetry/              # Istio Telemetry + Grafana dashboard

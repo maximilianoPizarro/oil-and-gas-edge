@@ -97,6 +97,7 @@ data:
       dependsOn:
         - resource:default/keycloak-realm
         - resource:default/oilgas-gateway
+        - resource:default/device-simulators
     ---
     apiVersion: backstage.io/v1alpha1
     kind: Component
@@ -117,27 +118,6 @@ data:
       system: {{ $sys }}
       dependsOn:
         - resource:default/kafka-cluster
-    ---
-    apiVersion: backstage.io/v1alpha1
-    kind: Component
-    metadata:
-      name: mock-devices
-      title: Mock Device Registration
-      description: Registers the Programmable Device Simulators in the control-room Gateway through the Ignition configuration API.
-      annotations:
-        backstage.io/kubernetes-label-selector: app.kubernetes.io/name=mock-devices
-        backstage.io/kubernetes-namespace: ignition
-      tags:
-        - simulator
-    spec:
-      type: job
-      lifecycle: production
-      owner: {{ $owner }}
-      system: {{ $sys }}
-      consumesApis:
-        - ignition-config-api
-      dependsOn:
-        - component:default/control-room
     ---
     # ── Field sites ─────────────────────────────────────────
     {{- range $v.sites }}
@@ -185,6 +165,20 @@ data:
         - component:default/control-room
     ---
     # ── Platform resources ──────────────────────────────────
+    apiVersion: backstage.io/v1alpha1
+    kind: Resource
+    metadata:
+      name: device-simulators
+      title: Device Simulators
+      description: Programmable Device Simulators staged onto the control-room Gateway as configuration resources before it starts.
+      annotations:
+        backstage.io/kubernetes-label-selector: app.kubernetes.io/instance=control-room
+        backstage.io/kubernetes-namespace: ignition
+    spec:
+      type: simulator
+      owner: {{ $owner }}
+      system: {{ $sys }}
+    ---
     apiVersion: backstage.io/v1alpha1
     kind: Resource
     metadata:

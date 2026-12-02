@@ -1,0 +1,66 @@
+# Device connections as Gateway config resources, written onto the data
+# volume before the Gateway starts.
+#
+# The alternative was the configuration REST API, which this pattern used to
+# POST to from a Job. That cannot work here: the API authenticates only with
+# an X-Ignition-API-Token, the token can only be minted by hand in the
+# Gateway, and the path the Job used is not the one Ignition 8.3 serves
+# anyway — it answers 404, so the Job failed whether or not a token existed.
+#
+# Ignition 8.3 keeps configuration as files, and reads them at startup. The
+# shape below is the one the Gateway actually validates: an extension point
+# whose profile.type is the driver id, settings carrying the driver's own
+# fields, and a resource.json beside it. A wrong type is rejected with
+# "Extension point '<id>' not found" in the Gateway log, which is the only
+# place this ever shows up.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.devices.configMapName }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: control-room
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+data:
+  resource.json: |
+    {
+      "scope": "A",
+      "version": 1,
+      "restricted": false,
+      "overridable": true,
+      "files": ["config.json"],
+      "attributes": {}
+    }
+  {{- range .Values.devices.simulators }}
+  {{ .name }}.json: |
+    {
+      "profile": {
+        "type": {{ $.Values.devices.driverType | quote }},
+        "description": {{ .description | quote }},
+        "enabled": true
+      },
+      "settings": {
+        "timeIntervalRate": {{ $.Values.devices.timeIntervalRate }},
+        "program": {{ .program | quote }}
+      }
+    }
+  {{- end }}
+  install.sh: |
+    #!/bin/sh
+    # Runs as an initContainer, so the files are in place before the Gateway
+    # reads them. Ignition does not notice a config resource written while it
+    # is running; it picks them up at startup or on an authenticated config
+    # scan, and this chart has no token to call that with.
+    set -eu
+    DEST="$1"
+    for f in /devices/*.json; do
+      name=$(basename "$f" .json)
+      [ "$name" = "resource" ] && continue
+      d="${DEST}/${name}"
+      mkdir -p "$d"
+      cp "$f" "$d/config.json"
+      cp /devices/resource.json "$d/resource.json"
+      echo "[oilgas] device ${name} staged"
+    done
