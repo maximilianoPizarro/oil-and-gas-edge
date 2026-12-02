@@ -12,9 +12,12 @@ grafana:
   name: oil-and-gas-edge
   instanceSelector:
     dashboards: grafana-observability
-  # The dashboard panels carry a datasource uid, not a name, so this is the
-  # uid the GrafanaDatasource is created with and the one the panels
-  # reference. Keeping it fixed is what makes the two match.
+  # The panels reference a dashboard variable of type datasource, which
+  # Grafana resolves when the dashboard opens by asking for the datasources
+  # of that type. That is what makes the dashboard independent of whatever
+  # uid the operator ends up assigning. The name below only preselects it.
+  datasourceName: Thanos
+  # Still pinned, so the datasource itself is stable across renders.
   datasourceUID: oilgas-thanos
 
   instance:
@@ -22,6 +25,8 @@ grafana:
     # instanceSelector label above; the dashboard then attaches to that one.
     enabled: true
     name: oilgas-grafana
+    # Must be a release that still bundles the Prometheus datasource.
+    version: "11.6.0"
     host: grafana.apps.cluster.example.com
     serviceAccount: oilgas-grafana-thanos
     adminUser: admin

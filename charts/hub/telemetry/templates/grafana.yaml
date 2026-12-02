@@ -63,6 +63,12 @@ metadata:
     argocd.argoproj.io/sync-wave: "0"
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
+  # Pinned. The operator otherwise deploys grafana/grafana:latest, and the
+  # current latest ships without the Prometheus datasource plugin: the
+  # datasource applies cleanly and lists in the API, then every query fails
+  # with "Unable to find datasource plugin" and the panels report the
+  # datasource missing.
+  version: {{ .Values.grafana.instance.version | quote }}
   route:
     spec:
       # Set explicitly. Left out, OpenShift generates
@@ -102,7 +108,9 @@ metadata:
 spec:
   # Fixed, so the dashboard can name it directly. Left out, the operator
   # generates one and every panel that references the datasource by uid
-  # reports it missing.
+  # reports it missing. The field is immutable: changing it, or adding it
+  # to a datasource that was created without one, needs the
+  # GrafanaDatasource deleted and recreated.
   uid: {{ .Values.grafana.datasourceUID | quote }}
   instanceSelector:
     matchLabels:

@@ -33,7 +33,7 @@ spec:
               "legendFormat": "requests"
             }
           ],
-          "datasource": {"type": "prometheus", "uid": "{{ .Values.grafana.datasourceUID }}"}
+          "datasource": {"type": "prometheus", "uid": "${ds}"}
         },
         {
           "title": "Ignition latency p95",
@@ -45,7 +45,7 @@ spec:
               "legendFormat": "p95"
             }
           ],
-          "datasource": {"type": "prometheus", "uid": "{{ .Values.grafana.datasourceUID }}"}
+          "datasource": {"type": "prometheus", "uid": "${ds}"}
         },
         {
           "title": "Gateway errors",
@@ -57,7 +57,7 @@ spec:
               "legendFormat": "errors"
             }
           ],
-          "datasource": {"type": "prometheus", "uid": "{{ .Values.grafana.datasourceUID }}"}
+          "datasource": {"type": "prometheus", "uid": "${ds}"}
         },
         {
           "title": "Kafka messages per device topic",
@@ -69,7 +69,25 @@ spec:
               "legendFormat": "{{ "{{" }}topic}}"
             }
           ],
-          "datasource": {"type": "prometheus", "uid": "{{ .Values.grafana.datasourceUID }}"}
+          "datasource": {"type": "prometheus", "uid": "${ds}"}
         }
-      ]
+      ],
+      "templating": {
+        "list": [
+          {
+            "name": "ds",
+            "label": "Datasource",
+            "type": "datasource",
+            "query": "prometheus",
+            "current": {"selected": false, "text": {{ .Values.grafana.datasourceName | quote }}, "value": {{ .Values.grafana.datasourceName | quote }}},
+            "regex": "",
+            "refresh": 1,
+            "hide": 0,
+            "includeAll": false,
+            "multi": false,
+            "options": [],
+            "skipUrlSync": false
+          }
+        ]
+      }
     }
