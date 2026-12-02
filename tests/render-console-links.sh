@@ -7,15 +7,15 @@ out=$(helm template console-links "$root/charts/hub/console-links" \
 # links is a map so that one override merges instead of replacing the whole
 # set. If it ever goes back to a list, this count drops to one.
 test "$(printf '%s\n' "$out" | grep -c '^kind: ConsoleLink')" -eq 6
-printf '%s\n' "$out" | grep -q 'section: "Oil and Gas Edge"'
-printf '%s\n' "$out" | grep -q 'href: "https://ignition.apps.example.com"'
-printf '%s\n' "$out" | grep -q 'text: "Developer Hub"'
+grep -q 'section: "Oil and Gas Edge"' <<<"$out"
+grep -q 'href: "https://ignition.apps.example.com"' <<<"$out"
+grep -q 'text: "Developer Hub"' <<<"$out"
 
 # Every icon has to be embedded. A link to a file on the internet leaves the
 # menu with broken images on a cluster with no outbound access, and ties the
 # console to whatever host is serving the logo.
 test "$(printf '%s\n' "$out" | grep -c 'imageURL: "data:image/')" -eq 6
-if printf '%s\n' "$out" | grep -q 'imageURL: "http'; then
+if grep -q 'imageURL: "http' <<<"$out"; then
   echo "console link icons must be embedded, not fetched" >&2
   exit 1
 fi

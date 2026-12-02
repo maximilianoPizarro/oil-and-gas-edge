@@ -5,18 +5,18 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 # Observe > Traces exists only when the console is asked for the plugin.
 # A healthy Tempo on its own leaves that page absent.
 plug=$(helm template tracing "$root/charts/hub/tracing")
-printf '%s\n' "$plug" | grep -q 'kind: UIPlugin'
-printf '%s\n' "$plug" | grep -q 'type: DistributedTracing'
+grep -q 'kind: UIPlugin' <<<"$plug"
+grep -q 'type: DistributedTracing' <<<"$plug"
 # Kiali's graph is empty without a metrics store and without something
 # scraping Istio into it.
-printf '%s\n' "$plug" | grep -q 'thanos-querier.openshift-monitoring'
-printf '%s\n' "$plug" | grep -q 'enableUserWorkload: true'
-printf '%s\n' "$plug" | grep -q 'kind: ServiceMonitor'
+grep -q 'thanos-querier.openshift-monitoring' <<<"$plug"
+grep -q 'enableUserWorkload: true' <<<"$plug"
+grep -q 'kind: ServiceMonitor' <<<"$plug"
 test "$(printf '%s\n' "$plug" | grep -c 'kind: PodMonitor')" -eq 3
 
 # The console lists only multi-tenant Tempo instances.
-printf '%s\n' "$plug" | grep -q 'mode: openshift'
-printf '%s\n' "$plug" | grep -q 'tenantName: oilgas'
+grep -q 'mode: openshift' <<<"$plug"
+grep -q 'tenantName: oilgas' <<<"$plug"
 # A tenant id that moves between renders orphans the stored traces.
 a=$(helm template tracing "$root/charts/hub/tracing" | grep 'tenantId:')
 b=$(helm template tracing "$root/charts/hub/tracing" | grep 'tenantId:')
@@ -34,11 +34,11 @@ test "$a" = "$b"
 # gateway reports about itself. Kiali still drew that one edge, so the
 # graph looked alive while everything behind it was invisible.
 test "$(grep -c 'istio.io/dataplane-mode: ambient' "$root/variants/hub/values-hub.yaml")" -eq 1
-if printf '%s\n' "$plug" | grep -q 'istio.io/dataplane-mode'; then
+if grep -q 'istio.io/dataplane-mode' <<<"$plug"; then
   echo "the clustergroup owns these Namespaces; a second owner only trades writes with it" >&2
   exit 1
 fi
-if printf '%s\n' "$plug" | grep -qE '^kind: Namespace'; then
+if grep -qE '^kind: Namespace' <<<"$plug"; then
   echo "clusterGroup.namespaces already creates every namespace this chart uses" >&2
   exit 1
 fi
@@ -57,9 +57,9 @@ if grep -A3 -E '^    oilgas:$' "$root/variants/hub/values-hub.yaml" | grep -q 'd
   exit 1
 fi
 test "$(printf '%s\n' "$plug" | grep -c 'gatewayClassName: istio-waypoint')" -eq 1
-printf '%s\n' "$plug" | grep -q 'protocol: HBONE'
+grep -q 'protocol: HBONE' <<<"$plug"
 off=$(helm template tracing "$root/charts/hub/tracing" --set meshEnrollment.enabled=false)
-if printf '%s\n' "$off" | grep -q 'istio-waypoint'; then
+if grep -q 'istio-waypoint' <<<"$off"; then
   echo "meshEnrollment.enabled=false must render no waypoint" >&2
   exit 1
 fi
@@ -67,34 +67,34 @@ fi
 # The Istio CR is cluster scoped. A namespaced path 404s, the extension
 # provider is never registered, and both Telemetry CRs then reference a
 # provider the mesh does not have - with no error anywhere but the hook log.
-printf '%s\n' "$plug" | grep -q 'apis/sailoperator.io/v1/istios/default'
-if printf '%s\n' "$plug" | grep -q 'sailoperator.io/v1/namespaces'; then
+grep -q 'apis/sailoperator.io/v1/istios/default' <<<"$plug"
+if grep -q 'sailoperator.io/v1/namespaces' <<<"$plug"; then
   echo "the Istio CR is cluster scoped; the patch path must not be namespaced" >&2
   exit 1
 fi
 
 # With multitenancy the plain tempo-<name> Service no longer exists, so
 # nothing may still point at it.
-if printf '%s\n' "$plug" | grep -qE 'tempo-oilgas\.tempo\.svc'; then
+if grep -qE 'tempo-oilgas\.tempo\.svc' <<<"$plug"; then
   echo "multi-tenant Tempo has no plain tempo-<name> Service" >&2
   exit 1
 fi
 # Istio writes to the collector; only the collector writes to Tempo.
-printf '%s\n' "$plug" | grep -q 'oilgas-otel-collector.tempo.svc.cluster.local'
-printf '%s\n' "$plug" | grep -q 'kind: OpenTelemetryCollector'
-printf '%s\n' "$plug" | grep -q 'authenticator: bearertokenauth'
+grep -q 'oilgas-otel-collector.tempo.svc.cluster.local' <<<"$plug"
+grep -q 'kind: OpenTelemetryCollector' <<<"$plug"
+grep -q 'authenticator: bearertokenauth' <<<"$plug"
 # 4317, not 8090: a TempoMonolithic gateway never opens 8090, and the wrong
 # port shows up only as an export timeout in the collector log.
-printf '%s\n' "$plug" | grep -q 'tempo-oilgas-gateway.tempo.svc.cluster.local:4317'
-printf '%s\n' "$plug" | grep -q 'X-Scope-OrgID: "oilgas"'
+grep -q 'tempo-oilgas-gateway.tempo.svc.cluster.local:4317' <<<"$plug"
+grep -q 'X-Scope-OrgID: "oilgas"' <<<"$plug"
 # Both ends need tenant RBAC or they authenticate and are then refused.
-printf '%s\n' "$plug" | grep -q 'oilgas-tempo-tenant-write'
-printf '%s\n' "$plug" | grep -q 'oilgas-tempo-tenant-read'
+grep -q 'oilgas-tempo-tenant-write' <<<"$plug"
+grep -q 'oilgas-tempo-tenant-read' <<<"$plug"
 # Kiali must query the gateway's tenant path, not the service that is gone,
 # and over https: in openshift mode that public port serves TLS, and a plain
 # http query is reset with only "Error 400 getting status" to show for it.
-printf '%s\n' "$plug" | grep -q 'https://tempo-oilgas-gateway.tempo.svc.cluster.local:8080/api/traces/v1/oilgas'
-if printf '%s\n' "$plug" | grep -q 'internal_url: "http://tempo-oilgas-gateway'; then
+grep -q 'https://tempo-oilgas-gateway.tempo.svc.cluster.local:8080/api/traces/v1/oilgas' <<<"$plug"
+if grep -q 'internal_url: "http://tempo-oilgas-gateway' <<<"$plug"; then
   echo "the Tempo gateway public port is TLS" >&2
   exit 1
 fi
@@ -105,35 +105,35 @@ fi
 test "$(printf '%s\n' "$plug" | grep -c 'service-ca.crt')" -eq 2
 # Kiali's own probe always 404s through the gateway, and a failed probe
 # makes it report tracing unavailable and show nothing.
-printf '%s\n' "$plug" | grep -q 'health_check_url'
+grep -q 'health_check_url' <<<"$plug"
 # Kiali looks for Grafana beside itself by default, which is nowhere here:
 # the status check then fails on every poll and the dashboard links lead
 # nowhere.
-printf '%s\n' "$plug" | grep -q 'oilgas-grafana-service.oilgas:3000'
+grep -q 'oilgas-grafana-service.oilgas:3000' <<<"$plug"
 # An unset path renders an empty ca_file, which Kiali accepts in silence and
 # then fails every read against.
 # The version probe asks Tempo for a path the gateway does not expose after
 # stripping the tenant prefix, and a failed probe makes Kiali treat tracing
 # as unavailable and show nothing at all.
-printf '%s\n' "$plug" | grep -q 'disable_version_check: true'
-printf '%s\n' "$plug" | grep -q 'org_id: "oilgas"'
-if printf '%s\n' "$plug" | grep -qE '^ *ca_file: *$'; then
+grep -q 'disable_version_check: true' <<<"$plug"
+grep -q 'org_id: "oilgas"' <<<"$plug"
+if grep -qE '^ *ca_file: *$' <<<"$plug"; then
   echo "ca_file rendered empty" >&2
   exit 1
 fi
 # A single-digit sample rate produces no spans at all on a demo cluster.
-printf '%s\n' "$plug" | grep -qE 'randomSamplingPercentage: (100|[5-9][0-9])' || true
+grep -qE 'randomSamplingPercentage: (100|[5-9][0-9] <<<"$plug")' || true
 out=$(helm template tracing "$root/charts/hub/tracing")
-printf '%s\n' "$out" | grep -q 'kind: TempoMonolithic'
-printf '%s\n' "$out" | grep -q 'name: oilgas'
-printf '%s\n' "$out" | grep -q 'backend: memory'
-printf '%s\n' "$out" | grep -q 'kind: Kiali'
-printf '%s\n' "$out" | grep -q 'provider: tempo'
-printf '%s\n' "$out" | grep -q 'otel-tracing'
+grep -q 'kind: TempoMonolithic' <<<"$out"
+grep -q 'name: oilgas' <<<"$out"
+grep -q 'backend: memory' <<<"$out"
+grep -q 'kind: Kiali' <<<"$out"
+grep -q 'provider: tempo' <<<"$out"
+grep -q 'otel-tracing' <<<"$out"
 # Non-multi-tenant still talks to the instance Service directly.
 plain=$(helm template tracing "$root/charts/hub/tracing" --set tempo.multitenancy.enabled=false)
-printf '%s\n' "$plain" | grep -q 'tempo-oilgas.tempo.svc.cluster.local:3200'
-if printf '%s\n' "$plain" | grep -q 'api/traces/v1'; then
+grep -q 'tempo-oilgas.tempo.svc.cluster.local:3200' <<<"$plain"
+if grep -q 'api/traces/v1' <<<"$plain"; then
   echo "without multitenancy Kiali must not use a tenant path" >&2
   exit 1
 fi

@@ -9,8 +9,8 @@ out=$(helm template developer-hub "$chart" --namespace developer-hub \
   --set rhdh.host=developer-hub.apps.example.com)
 
 # Federated login against the same realm as the HMI.
-printf '%s\n' "$out" | grep -q "metadataUrl: \"${issuer}/.well-known/openid-configuration\""
-printf '%s\n' "$out" | grep -q 'signInPage: oidc'
+grep -q "metadataUrl: \"${issuer}/.well-known/openid-configuration\"" <<<"$out"
+grep -q 'signInPage: oidc' <<<"$out"
 # The popup sign-in flow keeps state in a session. Without this key
 # /oidc/start answers 500 "authentication requires session support", which
 # looks like a Keycloak fault and is not one.
@@ -20,15 +20,15 @@ printf '%s\n' "$out" | grep -q 'signInPage: oidc'
 # backend.auth.externalAccess, so an unanchored grep over the whole render
 # stays green even with auth.session deleted outright.
 printf '%s\n' "$out" | grep -A1 '^      session:$' | grep -q '^        secret: \${BACKEND_SECRET}$'
-printf '%s\n' "$out" | grep -q 'clientSecret: ${KEYCLOAK_CLIENT_SECRET}'
-printf '%s\n' "$out" | grep -q 'name: KEYCLOAK_CLIENT_SECRET'
-printf '%s\n' "$out" | grep -q 'host: developer-hub.apps.example.com'
+grep -q 'clientSecret: ${KEYCLOAK_CLIENT_SECRET}' <<<"$out"
+grep -q 'name: KEYCLOAK_CLIENT_SECRET' <<<"$out"
+grep -q 'host: developer-hub.apps.example.com' <<<"$out"
 
 # The sign-in resolver matches on the catalog User entity, so that entity
 # has to ship with the chart. Without it the browser returns from Keycloak
 # and the sign-in fails with no hint that an entity is what is missing.
-printf '%s\n' "$out" | grep -q 'kind: User'
-printf '%s\n' "$out" | grep -q 'email: "operator@oilgas.local"'
+grep -q 'kind: User' <<<"$out"
+grep -q 'email: "operator@oilgas.local"' <<<"$out"
 
 # Only resolvers the generic oidc module registers are valid. An unknown
 # name does not degrade: the auth plugin refuses to start and takes the
@@ -41,34 +41,34 @@ for r in $(printf '%s\n' "$out" | sed -n 's/^ *- resolver: \(.*\)$/\1/p' | sort 
 done
 
 # The architecture graph: the entities and the relations between them.
-printf '%s\n' "$out" | grep -q 'kind: System'
-printf '%s\n' "$out" | grep -q 'kind: Domain'
+grep -q 'kind: System' <<<"$out"
+grep -q 'kind: Domain' <<<"$out"
 for c in control-room device-events wellpad-north compressor-station pipeline-segment hmi-kiosk; do
-  printf '%s\n' "$out" | grep -q "name: ${c}$"
+  grep -q "name: ${c}$" <<<"$out"
 done
-printf '%s\n' "$out" | grep -q 'providesApis:'
-printf '%s\n' "$out" | grep -q 'dependsOn:'
+grep -q 'providesApis:' <<<"$out"
+grep -q 'dependsOn:' <<<"$out"
 
 # Topology and the Kubernetes tab read live workloads with this identity.
-printf '%s\n' "$out" | grep -q 'backstage-community-plugin-topology'
-printf '%s\n' "$out" | grep -q 'backstage-plugin-kubernetes-backend'
-printf '%s\n' "$out" | grep -q 'name: K8S_SA_TOKEN'
-printf '%s\n' "$out" | grep -q 'plural: virtualmachines'
-printf '%s\n' "$out" | grep -q 'kind: ClusterRole'
+grep -q 'backstage-community-plugin-topology' <<<"$out"
+grep -q 'backstage-plugin-kubernetes-backend' <<<"$out"
+grep -q 'name: K8S_SA_TOKEN' <<<"$out"
+grep -q 'plural: virtualmachines' <<<"$out"
+grep -q 'kind: ClusterRole' <<<"$out"
 
 # The upstream chart names its own ConfigMap <release>-app-config. Reusing
 # any <release>-* name here silently replaces one of its objects: the pod
 # then mounts a ConfigMap missing the key the subPath asks for, which lands
 # as a directory, and the backend exits with EISDIR before logging anything
 # about configuration.
-printf '%s\n' "$out" | grep -q 'name: oilgas-hub-app-config'
-printf '%s\n' "$out" | grep -q 'name: oilgas-hub-catalog'
+grep -q 'name: oilgas-hub-app-config' <<<"$out"
+grep -q 'name: oilgas-hub-catalog' <<<"$out"
 # Exactly one object may carry the upstream name. Two means this chart took
 # it as well, and the later one wins on apply.
 test "$(printf '%s\n' "$out" | grep -c '^  name: developer-hub-app-config$')" -eq 1
 
 # The assistant sidecar expects a model endpoint this pattern does not ship.
-if printf '%s\n' "$out" | grep -q 'name: lightspeed-core'; then
+if grep -q 'name: lightspeed-core' <<<"$out"; then
   echo "intelligent assistant sidecar must stay off" >&2
   exit 1
 fi
@@ -95,21 +95,17 @@ for e in $refs; do
     exit 1
   fi
 done
-printf '%s
-' "$out" | grep -q 'builder: local'
+grep -q 'builder: local' <<<"$out"
 
 # The Kubernetes plugin ignores the cluster caFile for its own HTTPS client,
 # so without this every call to kubernetes.default.svc fails with
 # "self-signed certificate in certificate chain" and each Topology tab shows
 # a fetch error rather than workloads.
-printf '%s
-' "$out" | grep -q 'NODE_EXTRA_CA_CERTS' 
+grep -q 'NODE_EXTRA_CA_CERTS' <<<"$out"
 
 # The Kafka cluster and its topics are Strimzi custom resources: the plugin
 # resolves them to nothing unless both the config and the RBAC name them.
-printf '%s
-' "$out" | grep -q 'plural: kafkas'
-printf '%s
-' "$out" | grep -q 'apiGroups: \[kafka.strimzi.io\]'
+grep -q 'plural: kafkas' <<<"$out"
+grep -q 'apiGroups: \[kafka.strimzi.io\]' <<<"$out"
 
 echo "render-developer-hub: ok"

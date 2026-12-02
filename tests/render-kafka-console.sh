@@ -3,12 +3,12 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 out=$(helm template kafka-console "$root/charts/hub/kafka-console" \
   --set hostname=kafka-console.apps.example.com)
-printf '%s\n' "$out" | grep -q 'apiVersion: console.streamshub.github.com/v1alpha1'
-printf '%s\n' "$out" | grep -q 'kind: Console'
-printf '%s\n' "$out" | grep -q 'name: oilgas'
-printf '%s\n' "$out" | grep -q 'listener: plain'
-printf '%s\n' "$out" | grep -q 'type: openshift-monitoring'
-if printf '%s\n' "$out" | grep -q 'kafkaUser:'; then
+grep -q 'apiVersion: console.streamshub.github.com/v1alpha1' <<<"$out"
+grep -q 'kind: Console' <<<"$out"
+grep -q 'name: oilgas' <<<"$out"
+grep -q 'listener: plain' <<<"$out"
+grep -q 'type: openshift-monitoring' <<<"$out"
+if grep -q 'kafkaUser:' <<<"$out"; then
   echo "plain listener must not reference a KafkaUser" >&2
   exit 1
 fi

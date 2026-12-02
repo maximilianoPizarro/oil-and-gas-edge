@@ -4,41 +4,41 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 out=$(helm template telemetry "$root/charts/hub/telemetry" \
   --set grafana.instance.host=grafana.apps.example.com)
 
-printf '%s\n' "$out" | grep -q 'kind: GrafanaDashboard'
-printf '%s\n' "$out" | grep -q 'kind: Grafana$'
-printf '%s\n' "$out" | grep -q 'kind: GrafanaDatasource'
-printf '%s\n' "$out" | grep -q 'host: "grafana.apps.example.com"'
+grep -q 'kind: GrafanaDashboard' <<<"$out"
+grep -q 'kind: Grafana$' <<<"$out"
+grep -q 'kind: GrafanaDatasource' <<<"$out"
+grep -q 'host: "grafana.apps.example.com"' <<<"$out"
 
 # The panels name a dashboard variable of type datasource, which Grafana
 # resolves when the dashboard opens. Naming a uid directly ties the
 # dashboard to whatever uid the operator assigned, and the panels then all
 # report the datasource missing while the dashboard applies cleanly.
-printf '%s\n' "$out" | grep -q '"type": "datasource"'
-printf '%s\n' "$out" | grep -q '"name": "ds"'
+grep -q '"type": "datasource"' <<<"$out"
+grep -q '"name": "ds"' <<<"$out"
 test "$(printf '%s\n' "$out" | grep -c '"uid": "${ds}"')" -ge 4
 # ${DS_PROMETHEUS} is what Grafana writes on export; nothing defines it on
 # import, so no panel may be left referencing it.
-if printf '%s\n' "$out" | grep -q 'DS_PROMETHEUS'; then
+if grep -q 'DS_PROMETHEUS' <<<"$out"; then
   echo "panels must use the datasource variable, not an export input" >&2
   exit 1
 fi
 
 # The datasource still carries a fixed uid, so it is stable across renders.
-printf '%s\n' "$out" | grep -q '^  uid: "oilgas-thanos"$'
+grep -q '^  uid: "oilgas-thanos"$' <<<"$out"
 
 # Pinned Grafana. The operator otherwise deploys latest, and a release that
 # ships without the Prometheus plugin accepts the datasource and then fails
 # every query with "Unable to find datasource plugin".
-printf '%s\n' "$out" | grep -qE '^  version: "[0-9]+\.[0-9]+'
+grep -qE '^  version: "[0-9]+\.[0-9]+' <<<"$out"
 
 # No login for viewing: that is the whole point of the console link.
-printf '%s\n' "$out" | grep -q 'auth.anonymous:'
-printf '%s\n' "$out" | grep -q 'org_role: "Viewer"'
+grep -q 'auth.anonymous:' <<<"$out"
+grep -q 'org_role: "Viewer"' <<<"$out"
 
 # Querying Thanos is cluster scoped; without this the datasource connects
 # and returns nothing, which looks the same as a broken dashboard.
-printf '%s\n' "$out" | grep -q 'name: cluster-monitoring-view'
-printf '%s\n' "$out" | grep -q 'kubernetes.io/service-account-token'
+grep -q 'name: cluster-monitoring-view' <<<"$out"
+grep -q 'kubernetes.io/service-account-token' <<<"$out"
 
 # The dashboard body has to be valid JSON, or Grafana silently ignores it.
 python -c "
