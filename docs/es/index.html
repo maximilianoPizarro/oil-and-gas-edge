@@ -227,7 +227,7 @@
       <div class="card">
         <div class="icon">🔄</div>
         <h4>GitOps, no un script de push</h4>
-        <p>Argo CD es dueño de cada objeto mediante sync waves ordenadas. No hay push de unidades Podman ni Ansible Automation Platform en el circuito.</p>
+        <p>Argo CD es dueño de cada objeto mediante sync waves ordenadas, que es lo que reemplaza al push de unidades Podman. Las acciones de día 2 sobre los guests son una capa por encima: ver <a href="#architecture">Dónde encaja Ansible Automation Platform</a>.</p>
       </div>
     </div>
 
@@ -236,8 +236,9 @@
       <a href="https://github.com/maximilianoPizarro/from-3scale-to-connectivity-link">from-3scale-to-connectivity-link</a>.
       Ese catálogo ya instala GitOps, Service Mesh, Connectivity Link, Red Hat build of Keycloak, External
       Secrets, Vault, OpenShift Virtualization, OpenTelemetry, Tempo y Grafana. El patrón no vuelve a instalar
-      ninguno de ellos, salvo Tempo y Kiali cuando ese catálogo no los trajo, y nunca instala Ansible
-      Automation Platform.
+      ninguno de ellos, salvo Tempo y Kiali cuando ese catálogo no los trajo. Ansible Automation Platform
+      se apoya encima y no adentro: el patrón le deja un lugar definido, y
+      <a href="#architecture">Dónde encaja Ansible Automation Platform</a> describe la forma.
     </div>
   </section>
 
@@ -275,22 +276,39 @@
       una estación de trabajo que confíe en la CA de laboratorio.
     </p>
 
-    <h3>Cómo Ansible Automation Platform extendería esto</h3>
+    <h3>Dónde encaja Ansible Automation Platform</h3>
     <p>
-      Este patrón no instala Ansible Automation Platform. GitOps sigue instalando y reconciliando el hub.
-      AAP se sentaría al lado, para acciones de día 2 sobre los guests, y no reemplaza al kiosco.
+      GitOps reconcilia estado declarado. Lo hace muy bien y está acotado a eso a propósito: mantiene un
+      Gateway corriendo y un certificado fresco, pero no tiene nada que decir sobre <em>qué hacer cuando una
+      lectura se sale de rango</em>. Esa es la capa que ocupa Ansible Automation Platform, y el patrón está
+      armado para que se sume sin reacomodar nada.
     </p>
     <p>
-      <strong>Caso: un indicador de fuga en el segmento de ducto.</strong> El publicador escribe
-      <code>leak-indicator</code> en <code>oilgas.devices.pipeline-segment</code>. Un rulebook de Event-Driven
-      Ansible, que no está en este repositorio, se suscribe a ese tópico. Cuando el valor deja de ser cero,
-      Automation Controller corre un job template contra el host de inventario <code>pipeline-segment</code>
-      (la VM de campo, usuario <code>cloud-user</code>). El playbook vuelve a ejecutar
-      <code>/usr/local/bin/oilgas-bootstrap-edge.sh</code>. Si el indicador sigue alto, una segunda tarea llama
-      a la API de configuración de Ignition en <code>http://control-room-http.ignition.svc:8088</code>, dentro
-      del clúster y no a través de la puerta pública, y deshabilita ese dispositivo. Un job siguiente espera a
-      que cert-manager renueve el certificado del sitio en Vault y reinicia el gateway de borde. Argo CD sigue
-      siendo dueño de los charts.
+      La costura es Kafka. Cada sitio publica en <code>oilgas.devices.&lt;sitio&gt;</code>, así que un
+      rulebook de Event-Driven Ansible se suscribe a un tópico que ya existe, y los hosts sobre los que
+      actúa también están: las VMs de campo son máquinas reales, con un usuario y un acceso SSH conocidos.
+    </p>
+    <p>
+      Un ejemplo concreto, el indicador de fuga en <code>oilgas.devices.pipeline-segment</code>:
+    </p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Paso</th><th>Quién</th></tr></thead>
+      <tbody>
+        <tr><td><code>leak-indicator</code> deja de ser cero en el tópico</td><td>el sitio</td></tr>
+        <tr><td>Un rulebook matchea el evento</td><td>Event-Driven Ansible</td></tr>
+        <tr><td>Un job template corre contra el host de inventario <code>pipeline-segment</code></td><td>Automation Controller</td></tr>
+        <tr><td>El playbook vuelve a correr <code>/usr/local/bin/oilgas-bootstrap-edge.sh</code></td><td>el guest</td></tr>
+        <tr><td>Si sigue alto, una tarea deshabilita el dispositivo por <code>http://control-room-http.ignition.svc:8088</code>, dentro del clúster</td><td>la sala de control</td></tr>
+        <tr><td>Un job posterior espera a que cert-manager renueve el certificado del sitio y reinicia el Gateway del borde</td><td>ambos</td></tr>
+        <tr><td>Los charts siguen reconciliados todo el tiempo</td><td>Argo CD</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>
+      La división es justamente el punto: Argo CD es dueño de lo que el clúster <em>es</em>, y AAP de lo que
+      alguien <em>hace</em> al respecto. El rulebook y los job templates no están en este repositorio, así
+      que sumarlos es aditivo: ningún chart de acá tiene que cambiar para hacerles lugar.
     </p>
 
     <h3>Namespaces</h3>
@@ -809,6 +827,54 @@ oc get externalsecret,pushsecret -A</code></pre>
       <li>Un consumidor lee al menos un evento JSON de <code>oilgas.devices.wellpad-north</code>.</li>
       <li>El dashboard <code>oil-and-gas-edge</code> de Grafana muestra tasa y latencia de la HTTPRoute, y mensajes por tópico.</li>
     </ul>
+
+    <h3>Dentro de una VM de campo</h3>
+    <p>
+      El guest agent corre en las cuatro máquinas, así que funcionan tanto <code>virtctl ssh</code> como la
+      consola de la VM. Nada en <code>oilgas-edge</code> está expuesto como Service ni como Route: esas son
+      las únicas vías de entrada.
+    </p>
+    <pre><code>virtctl ssh cloud-user@wellpad-north -n oilgas-edge</code></pre>
+    <p>
+      Que una VirtualMachine llegue a <code>Running</code> solo significa que el guest booteó. Se convierte
+      en un sitio de la sala de control cuando cloud-init instaló MicroShift, instaló Ignition Edge y abrió
+      la conexión saliente de Gateway Network. Estos comandos dicen hasta dónde llegó:
+    </p>
+    <pre><code># ¿Terminó cloud-init y qué reportó?
+sudo cloud-init status --long
+sudo journalctl -u cloud-final --no-pager | tail -40
+
+# Lo que el patrón dejó escrito en el guest
+cat /etc/oilgas/site.env
+ls -l /etc/oilgas/
+
+# MicroShift
+rpm -q microshift
+sudo systemctl status microshift
+
+# El clúster del borde
+export KUBECONFIG=/var/lib/microshift/resources/kubeadmin/kubeconfig
+sudo -E kubectl get nodes
+sudo -E kubectl get pods -n ignition-edge
+
+# Ignition Edge y el simulador depositado en él
+curl -s http://ignition-edge.ignition-edge.svc:8088/system/gwinfo
+sudo -E kubectl logs -n ignition-edge statefulset/ignition-edge -c stage-device
+
+# El bootstrap es idempotente; volvé a correrlo tras arreglar lo que reportó
+sudo /usr/local/bin/oilgas-bootstrap-edge.sh</code></pre>
+    <p>
+      El bootstrap es tolerante a propósito: un RPM de MicroShift que falta, una instalación de Helm diferida
+      y un certificado ausente son todos WARN y no un fallo duro, así que la VM queda arriba y se arregla en
+      caliente. La causa habitual de un sitio que nunca conecta es un guest sin repositorios de RHEL, y
+      <code>rpm -q microshift</code> lo muestra de inmediato.
+    </p>
+    <p>
+      El kiosco es la excepción: no corre Ignition ni se suma al Gateway Network. Levanta Xorg con
+      <code>xinit</code> y corre un solo Firefox en modo kiosco, así que lo útil ahí es el unit, no un clúster.
+    </p>
+    <pre><code>systemctl status oilgas-kiosk.service
+journalctl -u oilgas-kiosk.service -b --no-pager | tail -20</code></pre>
   </section>
 
   <section id="troubleshooting">
@@ -1110,12 +1176,14 @@ topics:
       <a href="#architecture">El kiosco</a>.
     </p>
 
-    <h3>¿Participa Ansible Automation Platform?</h3>
+    <h3>¿Dónde entra Ansible Automation Platform?</h3>
     <p>
-      No en la instalación. GitOps reemplaza el push de unidades Podman que usaba
-      <a href="https://github.com/maximilianoPizarro/hmi-demo">hmi-demo</a>. El caso del indicador de fuga en
-      <a href="#architecture">Cómo Ansible Automation Platform extendería esto</a> es la forma de día 2, y este
-      patrón no la despliega.
+      En el día 2, por encima de la instalación. Argo CD es dueño de lo que el clúster es; AAP de lo que
+      alguien hace cuando una lectura se sale de rango, y el patrón le deja la costura: cada sitio ya
+      publica en un tópico de Kafka al que un rulebook se puede suscribir, y cada VM de campo ya es un host
+      real con un login conocido. <a href="#architecture">Dónde encaja Ansible Automation Platform</a>
+      recorre el caso del indicador de fuga de punta a punta. El rulebook y los job templates viven fuera de
+      este repositorio, así que sumarlos no cambia ningún chart de acá.
     </p>
   </section>
 

@@ -226,7 +226,7 @@
       <div class="card">
         <div class="icon">🔄</div>
         <h4>GitOps, not a push script</h4>
-        <p>Argo CD owns every object through ordered sync waves. There is no Podman unit push and no Ansible Automation Platform in the loop.</p>
+        <p>Argo CD owns every object through ordered sync waves, which is what replaces the Podman unit push. Day-2 actions on the guests are a layer above it: see <a href="#architecture">Where Ansible Automation Platform fits</a>.</p>
       </div>
     </div>
 
@@ -235,8 +235,9 @@
       <a href="https://github.com/maximilianoPizarro/from-3scale-to-connectivity-link">from-3scale-to-connectivity-link</a>.
       That catalog already installs GitOps, Service Mesh, Connectivity Link, Red Hat build of Keycloak,
       External Secrets, Vault, OpenShift Virtualization, OpenTelemetry, Tempo and Grafana. The pattern does
-      not install any of them again, except Tempo and Kiali when that catalog left them out, and it never
-      installs Ansible Automation Platform.
+      not install any of them again, except Tempo and Kiali when that catalog left them out. Ansible
+      Automation Platform sits on top rather than inside: the pattern leaves a defined slot for it, and
+      <a href="#architecture">Where Ansible Automation Platform fits</a> describes the shape.
     </div>
   </section>
 
@@ -273,21 +274,39 @@
       door a laptop walks, from inside the cluster, so the demo does not depend on a workstation that trusts the lab CA.
     </p>
 
-    <h3>How Ansible Automation Platform would extend this</h3>
+    <h3>Where Ansible Automation Platform fits</h3>
     <p>
-      This pattern does not install Ansible Automation Platform. GitOps still installs and reconciles the hub.
-      AAP would sit beside that, for day-2 actions on the guests, and it would not replace the kiosk.
+      GitOps reconciles declared state. It is very good at that and deliberately bounded by it: it will keep
+      a Gateway running and a certificate fresh, but it has nothing to say about <em>what to do when a
+      reading goes out of range</em>. That is the layer Ansible Automation Platform owns here, and the
+      pattern is laid out so it can be added without rearranging anything.
     </p>
     <p>
-      <strong>Case: a leak indicator on the pipeline segment.</strong> The publisher writes
-      <code>leak-indicator</code> to <code>oilgas.devices.pipeline-segment</code>. An Event-Driven Ansible rulebook,
-      which is not in this repository, subscribes to that topic. When the value leaves zero, Automation Controller
-      runs a job template against inventory host <code>pipeline-segment</code> (the field VM, user
-      <code>cloud-user</code>). The playbook re-runs <code>/usr/local/bin/oilgas-bootstrap-edge.sh</code>. If the
-      indicator stays high, a second task calls the Ignition configuration API on
-      <code>http://control-room-http.ignition.svc:8088</code>, inside the cluster and not through the public
-      gateway, and disables that device. A follow-up job waits until cert-manager has renewed the site certificate
-      in Vault and restarts the edge gateway. Argo CD keeps owning the charts.
+      The seam is Kafka. Every site publishes to <code>oilgas.devices.&lt;site&gt;</code>, so an
+      Event-Driven Ansible rulebook subscribes to a topic that already exists, and the hosts it acts on are
+      already there: the field VMs are real machines with a known user and a known SSH path.
+    </p>
+    <p>
+      A worked example, the leak indicator on <code>oilgas.devices.pipeline-segment</code>:
+    </p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Step</th><th>Who</th></tr></thead>
+      <tbody>
+        <tr><td><code>leak-indicator</code> leaves zero on the topic</td><td>the site</td></tr>
+        <tr><td>A rulebook matches the event</td><td>Event-Driven Ansible</td></tr>
+        <tr><td>A job template runs against inventory host <code>pipeline-segment</code></td><td>Automation Controller</td></tr>
+        <tr><td>The playbook re-runs <code>/usr/local/bin/oilgas-bootstrap-edge.sh</code></td><td>the guest</td></tr>
+        <tr><td>If it stays high, a task disables the device through <code>http://control-room-http.ignition.svc:8088</code>, inside the cluster</td><td>the control room</td></tr>
+        <tr><td>A follow-up job waits for cert-manager to renew the site certificate and restarts the edge Gateway</td><td>both</td></tr>
+        <tr><td>The charts stay reconciled throughout</td><td>Argo CD</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>
+      The division is the point: Argo CD owns what the cluster <em>is</em>, AAP owns what someone
+      <em>does</em> about it. The rulebook and the job templates are not in this repository, so adding them
+      is additive &mdash; no chart here has to change to make room.
     </p>
 
     <h3>Namespaces</h3>
@@ -798,6 +817,53 @@ oc get externalsecret,pushsecret -A</code></pre>
       <li>A consumer reads at least one JSON event from <code>oilgas.devices.wellpad-north</code>.</li>
       <li>The Grafana dashboard <code>oil-and-gas-edge</code> shows HTTPRoute rate and latency, and messages per topic.</li>
     </ul>
+
+    <h3>Inside a field VM</h3>
+    <p>
+      The guest agent runs on all four machines, so <code>virtctl ssh</code> and the VM console both work.
+      Nothing in <code>oilgas-edge</code> is exposed as a Service or a Route: these are the only ways in.
+    </p>
+    <pre><code>virtctl ssh cloud-user@wellpad-north -n oilgas-edge</code></pre>
+    <p>
+      A VirtualMachine reaching <code>Running</code> only means the guest booted. It becomes a site in the
+      control room once cloud-init has installed MicroShift, installed Ignition Edge and opened the outgoing
+      Gateway Network connection. These say how far it got:
+    </p>
+    <pre><code># Did cloud-init finish, and what did it report?
+sudo cloud-init status --long
+sudo journalctl -u cloud-final --no-pager | tail -40
+
+# What the pattern wrote onto the guest
+cat /etc/oilgas/site.env
+ls -l /etc/oilgas/
+
+# MicroShift
+rpm -q microshift
+sudo systemctl status microshift
+
+# The edge cluster
+export KUBECONFIG=/var/lib/microshift/resources/kubeadmin/kubeconfig
+sudo -E kubectl get nodes
+sudo -E kubectl get pods -n ignition-edge
+
+# Ignition Edge itself, and the simulator staged onto it
+curl -s http://ignition-edge.ignition-edge.svc:8088/system/gwinfo
+sudo -E kubectl logs -n ignition-edge statefulset/ignition-edge -c stage-device
+
+# The bootstrap is idempotent; re-run it after fixing what it reported
+sudo /usr/local/bin/oilgas-bootstrap-edge.sh</code></pre>
+    <p>
+      The bootstrap is deliberately forgiving: a missing MicroShift RPM, a deferred Helm install and an
+      absent certificate are all WARN rather than a hard failure, so the VM stays up and you can fix it in
+      place. The usual cause of a site that never connects is a guest with no RHEL repositories, which
+      <code>rpm -q microshift</code> shows immediately.
+    </p>
+    <p>
+      The kiosk is the exception: it runs no Ignition and joins no Gateway Network. It boots Xorg through
+      <code>xinit</code> and runs one Firefox in kiosk mode, so the useful check is the unit, not a cluster.
+    </p>
+    <pre><code>systemctl status oilgas-kiosk.service
+journalctl -u oilgas-kiosk.service -b --no-pager | tail -20</code></pre>
   </section>
 
   <section id="troubleshooting">
@@ -1100,12 +1166,14 @@ topics:
       <a href="#architecture">The kiosk</a>.
     </p>
 
-    <h3>Is Ansible Automation Platform involved?</h3>
+    <h3>Where does Ansible Automation Platform come in?</h3>
     <p>
-      Not in the install. GitOps replaces the Podman unit push used by
-      <a href="https://github.com/maximilianoPizarro/hmi-demo">hmi-demo</a>. The leak-indicator case under
-      <a href="#architecture">How Ansible Automation Platform would extend this</a> is the day-2 shape, and it is
-      not deployed by this pattern.
+      In day 2, above the install. Argo CD owns what the cluster is; AAP owns what someone does when a
+      reading goes out of range, and the pattern leaves the seam for it: every site already publishes to a
+      Kafka topic a rulebook can subscribe to, and every field VM is already a real host with a known
+      login. <a href="#architecture">Where Ansible Automation Platform fits</a> works the leak-indicator
+      case through end to end. The rulebook and job templates live outside this repository, so adding them
+      changes no chart here.
     </p>
   </section>
 
