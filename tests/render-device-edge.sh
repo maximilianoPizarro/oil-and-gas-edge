@@ -44,4 +44,53 @@ test "$(printf '%s
 test "$(printf '%s
 ' "$out" | grep -c 'storage.bind.immediate.requested: \"true\"')" -eq 3
 
+# $out and $empty are both rendered with the kiosk off, so the kiosk
+# assertions need their own render.
+full=$(helm template device-edge "$root/charts/hub/device-edge")
+
+# The kiosk needs something to draw on. The rhel9 cloud image ships no
+# display server, so firefox alone plus graphical.target left the unit
+# restarting for ever against a DISPLAY nothing provides.
+printf '%s
+' "$full" | grep -q 'xorg-x11-server-Xorg'
+printf '%s
+' "$full" | grep -q '/usr/bin/xinit'
+printf '%s
+' "$full" | grep -q 'set-default, multi-user.target'
+if printf '%s
+' "$full" | grep -q 'set-default, graphical.target'; then
+  echo "nothing here reaches graphical.target; the VM would wait on a display manager" >&2
+  exit 1
+fi
+
+# The field Gateway gets its simulator as a configuration resource too. The
+# configuration API takes only a hand-minted token, and its resource is
+# named device rather than devices, so the obvious URL answers 404 anyway.
+printf '%s
+' "$full" | grep -q 'ProgrammableSimulatorDevice'
+printf '%s
+' "$full" | grep -q 'stage-device'
+if printf '%s
+' "$full" | grep -q 'X-Ignition-API-Token: '; then
+  echo "the edge must not post devices to the configuration API" >&2
+  exit 1
+fi
+
+# The guest bootstrap is generated shell inside generated YAML, where an
+# unterminated heredoc is easy to introduce and invisible until a VM boots.
+python -c "
+import sys, yaml, subprocess, os
+docs = [d for d in yaml.safe_load_all(sys.stdin)
+        if d and d.get('kind') == 'Secret' and 'wellpad' in d['metadata']['name']]
+cc = yaml.safe_load(docs[0]['stringData']['userdata'])
+for f in cc['write_files']:
+    if f['path'].endswith('oilgas-bootstrap-edge.sh'):
+        p = '.oilgas-boot-check.sh'
+        open(p, 'w', newline=chr(10)).write(f['content'])
+        rc = subprocess.run(['bash', '-n', p]).returncode
+        os.remove(p)
+        sys.exit(rc)
+sys.exit('bootstrap script not found in cloud-init')
+" <<<"$full"
+
 echo "render-device-edge: ok"

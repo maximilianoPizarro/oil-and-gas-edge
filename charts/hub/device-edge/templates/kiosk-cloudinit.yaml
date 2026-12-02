@@ -23,35 +23,57 @@ stringData:
         cloud-user:{{ .Values.vmDefaults.cloudUserPassword }}
       expire: false
     ssh_pwauth: true
+    # A kiosk needs something to draw on. The rhel9 cloud image ships no
+    # display server at all, so installing only firefox and switching the
+    # default to graphical.target left the unit restarting for ever against
+    # a DISPLAY nothing provides. Xorg and a bare session are enough: there
+    # is no desktop here, just one browser filling the screen.
     packages:
       - firefox
+      - xorg-x11-server-Xorg
+      - xorg-x11-xinit
+      - xorg-x11-drv-fbdev
+      - xorg-x11-fonts-Type1
+      - dbus-x11
     write_files:
       - path: /usr/local/bin/oilgas-kiosk.sh
         permissions: "0755"
         content: |
           #!/usr/bin/env bash
           set -euo pipefail
-          export DISPLAY="${DISPLAY:-:0}"
-          exec firefox --kiosk {{ .Values.kiosk.hmiUrl | quote }}
+          # Started by xinit as its X client, so DISPLAY is already set.
+          # --kiosk hides the chrome; --safe-mode stops Firefox asking about
+          # a crashed session after a hard reset of the VM.
+          exec firefox --kiosk --no-remote --safe-mode {{ .Values.kiosk.hmiUrl | quote }}
       - path: /etc/systemd/system/oilgas-kiosk.service
         permissions: "0644"
         content: |
           [Unit]
           Description=Oil and gas HMI kiosk
-          After=graphical.target network-online.target
+          After=network-online.target systemd-user-sessions.service
           Wants=network-online.target
 
           [Service]
           User=cloud-user
-          Environment=DISPLAY=:0
-          ExecStart=/usr/local/bin/oilgas-kiosk.sh
-          Restart=on-failure
+          PAMName=login
+          TTYPath=/dev/tty1
+          StandardInput=tty
+          TTYReset=yes
+          TTYVHangup=yes
+          # xinit owns the X server, so there is no display manager and no
+          # desktop session to go wrong. It exits when the browser exits,
+          # and Restart brings both back.
+          ExecStart=/usr/bin/xinit /usr/local/bin/oilgas-kiosk.sh -- :0 vt1 -keeptty -nolisten tcp
+          Restart=always
           RestartSec=5
 
           [Install]
-          WantedBy=graphical.target
+          WantedBy=multi-user.target
     runcmd:
       - [systemctl, daemon-reload]
       - [systemctl, enable, oilgas-kiosk.service]
-      - [systemctl, set-default, graphical.target]
+      # multi-user, not graphical: nothing here reaches graphical.target
+      # without a display manager, and setting it leaves the VM waiting.
+      - [systemctl, set-default, multi-user.target]
+      - [systemctl, start, oilgas-kiosk.service]
 {{- end }}

@@ -22,10 +22,18 @@ controlRoom:
 deviceCerts:
   namespace: oilgas-edge
 
-# Ignition 8.3 configuration API used to register the site simulator.
+# The simulator each field Gateway runs, written onto its data volume as a
+# configuration resource before it starts. The configuration API is not
+# used: it accepts only an X-Ignition-API-Token that has to be minted by
+# hand in each Gateway, and the resource is named device, not devices, so
+# the obvious URL answers 404 either way.
 mockDevice:
-  apiCollection: com.inductiveautomation.opcua
-  apiResource: devices
+  # Driver extension point id. The display name you see in the UI is
+  # rejected at startup with "Extension point '<id>' not found", logged by
+  # the Gateway and nowhere else.
+  driverType: ProgrammableSimulatorDevice
+  # Milliseconds. The Gateway refuses the resource when this is absent or 0.
+  timeIntervalRate: 1000
 
 # RHEL guest image source for DataVolumes.
 # An empty URL clones the OpenShift Virtualization golden image (DataSource
