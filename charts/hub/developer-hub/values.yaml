@@ -87,6 +87,15 @@ rhdh:
       configMapRef: oilgas-hub-app-config
 
   extraEnv:
+    # The Kubernetes plugin does not apply the cluster's caFile to its own
+    # HTTPS client, so every call to kubernetes.default.svc fails with
+    # "self-signed certificate in certificate chain" and each entity's
+    # Kubernetes and Topology tab shows a fetch error instead of workloads.
+    # Putting the service account's CA bundle here makes Node trust it for
+    # the whole backend, which is also what any other in-cluster endpoint
+    # with a service-signed certificate needs.
+    - name: NODE_EXTRA_CA_CERTS
+      value: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
     - name: KEYCLOAK_CLIENT_SECRET
       valueFrom:
         secretKeyRef:

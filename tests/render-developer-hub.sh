@@ -98,6 +98,13 @@ done
 printf '%s
 ' "$out" | grep -q 'builder: local'
 
+# The Kubernetes plugin ignores the cluster caFile for its own HTTPS client,
+# so without this every call to kubernetes.default.svc fails with
+# "self-signed certificate in certificate chain" and each Topology tab shows
+# a fetch error rather than workloads.
+printf '%s
+' "$out" | grep -q 'NODE_EXTRA_CA_CERTS' 
+
 # The Kafka cluster and its topics are Strimzi custom resources: the plugin
 # resolves them to nothing unless both the config and the RBAC name them.
 printf '%s
