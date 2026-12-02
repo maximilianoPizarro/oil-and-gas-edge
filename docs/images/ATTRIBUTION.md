@@ -69,3 +69,10 @@ skips that background layer and the base gradient shows through.
 is too large for link previews. The hero keeps using `cover.png`.
 
 These names are trademarks of their owners.
+
+## Screenshots
+
+`docs/images/screens/` holds screenshots of this pattern running on a cluster, taken through each
+product's own web console. They show product user interfaces, which remain the property of their
+vendors, and are included here to document what a finished install looks like. No credential,
+token or certificate value appears in any of them.

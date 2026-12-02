@@ -450,6 +450,49 @@ function productMap(A, t) {
  * Strings
  * ------------------------------------------------------------------ */
 
+
+/* ------------------------------------------------------------------ */
+
+const SIZE = { width: 1280, height: 760 };
+
+/**
+ * What to ask for, and why. Three columns for the three things an order
+ * form asks about - control plane, workers, storage - with the RAM
+ * arithmetic underneath, because that total is the reason the worker count
+ * is not negotiable.
+ */
+function sizing(A, t) {
+  const col = [40, 450, 860];
+  const w = 380;
+  const card = (x, y, icon, name, role, note) =>
+    wideCard({ x, y, w, h: 112, icon: A(icon), iconSize: 50, name, role, note });
+
+  return {
+    title: t.title,
+    subtitle: t.subtitle,
+    caption: t.caption,
+    body: [
+      panel({ x: col[0] - 12, y: 104, w: w + 24, h: 272, label: t.gControl }),
+      card(col[0], 138, 'openshift.svg', '3 x m5a.2xlarge', '8 vCPU - 32 GiB', t.nControl),
+      card(col[0], 254, 'redhat-logo-on-dark.svg', 'OpenShift 4.20', t.nVersionRole, t.nVersion),
+
+      panel({ x: col[1] - 12, y: 104, w: w + 24, h: 272, label: t.gWorkers, accent: COLOR.gold }),
+      card(col[1], 138, 'openshift.svg', '3 x m5a.4xlarge', '16 vCPU - 64 GiB', t.nWorkers),
+      card(col[1], 254, 'openshift-virtualization.svg', t.vmRam, '3 x 16 GiB + 1 x 4 GiB', t.nVms),
+
+      panel({ x: col[2] - 12, y: 104, w: w + 24, h: 272, label: t.gStorage }),
+      card(col[2], 138, 'openshift.svg', 'gp3-csi (RWO)', '500 GiB', t.nStorage),
+      card(col[2], 254, 'streams-for-apache-kafka.svg', 'Kafka', '2 vCPU - 4 GiB - 20 GiB PVC', t.nKafka),
+
+      panel({ x: col[0] - 12, y: 404, w: 1212, h: 140, label: t.gWhy, accent: COLOR.red }),
+      text({ x: col[0] + 8, y: 442, w: 1180, value: t.why, cls: 'body' }),
+
+      panel({ x: col[0] - 12, y: 566, w: 1212, h: 124, label: t.gNot }),
+      text({ x: col[0] + 8, y: 606, w: 1180, value: t.not, cls: 'small' }),
+    ],
+  };
+}
+
 export const STRINGS = {
   en: {
     architecture: {
@@ -502,6 +545,29 @@ export const STRINGS = {
         'Istio keeps request rate and latency for namespaces ignition and oilgas. The GrafanaDashboard oil-and-gas-edge is loaded into the Grafana the cluster already runs.',
       caption:
         'The stock Ignition image has no Kafka module, so device-events is the bridge that stores every sample.',
+    },
+    sizing: {
+      title: 'Sizing an MVP',
+      subtitle: 'What to ask for, and the one number that decides it',
+      caption:
+        'Order from the Field Content template: it already carries GitOps, Service Mesh, Connectivity Link, Keycloak, External Secrets, Vault, Virtualization, OpenTelemetry, Tempo and Grafana.',
+      gControl: 'CONTROL PLANE',
+      gWorkers: 'WORKERS',
+      gStorage: 'STORAGE',
+      gWhy: 'WHY THREE WORKERS',
+      gNot: 'WHAT THIS DOES NOT INCLUDE',
+      nControl: 'Three nodes, as the template ships them. Nothing in this pattern runs here.',
+      nWorkers: 'Do not take a smaller instance; the margin here is already thin.',
+      nVersionRole: 'or the template version',
+      nVersion: 'The pattern installs nothing the template already provides.',
+      vmRam: 'Virtual machines',
+      nVms: 'Four guests, reserved before any workload starts.',
+      nStorage: 'One RWO class. The pattern asks for no RWX and no object store.',
+      nKafka: 'One KRaft node. Four topics, retained for the demo rather than for a year.',
+      why:
+        'The four guests reserve 52 GiB of RAM before Ignition claims its 8 GiB limit and Kafka its 4. That total, not the vCPU count, is what sets the floor: on two workers the three field VMs cannot be scheduled at the same time, and the third one sits Pending with an event nobody reads. Three workers of this size leave room to lose one.',
+      not:
+        'No Route53 and no public DNS: the demo uses the cluster wildcard and the self-signed issuer from cert-manager-config. No Red Hat subscription for the guests either, which is what decides whether the field VMs can finish installing MicroShift and Ignition Edge.',
     },
     productMap: {
       title: 'Oil and Gas Edge — product map',
@@ -595,6 +661,29 @@ export const STRINGS = {
       caption:
         'La imagen estándar de Ignition no trae módulo de Kafka, así que device-events es el puente que almacena cada muestra.',
     },
+    sizing: {
+      title: 'Dimensionar un MVP',
+      subtitle: 'Qué pedir, y el número que lo decide',
+      caption:
+        'Se pide con el template de Field Content: ya trae GitOps, Service Mesh, Connectivity Link, Keycloak, External Secrets, Vault, Virtualization, OpenTelemetry, Tempo y Grafana.',
+      gControl: 'CONTROL PLANE',
+      gWorkers: 'WORKERS',
+      gStorage: 'ALMACENAMIENTO',
+      gWhy: 'POR QUÉ TRES WORKERS',
+      gNot: 'QUÉ NO INCLUYE',
+      nControl: 'Tres nodos, como los entrega el template. Nada de este patrón corre acá.',
+      nWorkers: 'No achicar la instancia; el margen acá ya es justo.',
+      nVersionRole: 'o la del template',
+      nVersion: 'El patrón no instala nada que el template ya provea.',
+      vmRam: 'Máquinas virtuales',
+      nVms: 'Cuatro guests, reservados antes de que arranque cualquier carga.',
+      nStorage: 'Una sola clase RWO. El patrón no pide RWX ni almacenamiento de objetos.',
+      nKafka: 'Un nodo KRaft. Cuatro tópicos, con retención de demo y no de un año.',
+      why:
+        'Los cuatro guests reservan 52 GiB de RAM antes de que Ignition tome su límite de 8 GiB y Kafka los suyos. Ese total, y no la cuenta de vCPU, es lo que fija el piso: con dos workers las tres VMs de campo no entran a la vez, y la tercera queda en Pending con un evento que nadie lee. Tres workers de este tamaño dejan margen para perder uno.',
+      not:
+        'Sin Route53 ni DNS público: la demo usa el wildcard del clúster y el issuer self-signed de cert-manager-config. Tampoco incluye suscripción de Red Hat para los guests, que es lo que decide si las VMs de campo pueden terminar de instalar MicroShift e Ignition Edge.',
+    },
     productMap: {
       title: 'Oil and Gas Edge — mapa de productos',
       subtitle: 'Todos los productos que el patrón usa, agrupados por la función que cumplen aquí',
@@ -642,4 +731,5 @@ export const DIAGRAMS = [
   { id: 'certificate-planes', key: 'certificatePlanes', build: certificatePlanes },
   { id: 'data-flow', key: 'dataFlow', build: dataFlow },
   { id: 'product-map', key: 'productMap', build: productMap, width: MAP.width, height: MAP.height },
+  { id: 'sizing', key: 'sizing', build: sizing, width: SIZE.width, height: SIZE.height },
 ];

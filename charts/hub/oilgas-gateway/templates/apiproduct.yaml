@@ -1,0 +1,55 @@
+{{- if .Values.apiProducts.enabled }}
+{{- range .Values.apiProducts.items }}
+---
+# What Connectivity Link's developer portal publishes. Without an APIProduct
+# the Gateway still routes and the policies still apply, but the portal and
+# the console's API Products page are empty: there is nothing that says what
+# these routes ARE, who owns them, or where to read about them. The gateway
+# is the plumbing; this is the catalogue entry.
+#
+# targetRef points at an HTTPRoute in this namespace, so a product is only
+# ever as real as the route behind it.
+apiVersion: devportal.kuadrant.io/v1alpha1
+kind: APIProduct
+metadata:
+  name: {{ .name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: oilgas-gateway
+    app.kubernetes.io/part-of: oil-and-gas-edge
+  annotations:
+    # After the HTTPRoutes it points at; a product whose target does not
+    # exist yet is admitted and then reads as broken in the portal.
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  displayName: {{ .displayName | quote }}
+  description: {{ .description | quote }}
+  version: {{ .version | default "1.0.0" | quote }}
+  # Published, not Draft: a Draft product is hidden from the portal, which
+  # looks exactly like not having created one.
+  publishStatus: Published
+  # The APIs here are reached with a realm account, not a self-service key,
+  # so approval is a human decision rather than an automatic grant.
+  approvalMode: manual
+  targetRef:
+    group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: {{ .route }}
+  {{- with .tags }}
+  tags:
+    {{- range . }}
+    - {{ . | quote }}
+    {{- end }}
+  {{- end }}
+  contact:
+    team: {{ $.Values.apiProducts.contact.team | quote }}
+    url: {{ $.Values.apiProducts.contact.url | quote }}
+  documentation:
+    gitRepository: {{ $.Values.apiProducts.contact.url | quote }}
+    {{- with .techdocsRef }}
+    # Points at the same TechDocs entity the Developer Hub catalogue serves,
+    # so the portal and the Hub describe the API from one source.
+    techdocsRef: {{ . | quote }}
+    {{- end }}
+{{- end }}
+{{- end }}

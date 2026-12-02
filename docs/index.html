@@ -133,6 +133,109 @@
     .table-wrap { overflow-x: auto; }
     .copy-btn { position: absolute; top: 8px; right: 8px; background: #1e1e1e; color: #e0e0e0; border: 1px solid #3c3f42; border-radius: 4px; font-family: inherit; font-size: 0.75em; padding: 2px 8px; cursor: pointer; }
     .copy-btn:hover { border-color: #ee0000; color: #fff; }
+
+    /* GALLERY -----------------------------------------------------------
+       A carousel of the running system. One slide is shown at a time; the
+       rest stay in the DOM but are hidden, so a reader can deep-link to the
+       section and a search engine still sees every caption.
+       Images are lazy except the first two, because twenty screenshots at
+       full size is several megabytes nobody asked to download on a phone. */
+    .gallery { margin: 22px 0 8px; }
+    .gal-stage {
+      position: relative; background: #0d0d0d; border: 1px solid var(--pf-border);
+      border-radius: var(--pf-radius); overflow: hidden;
+    }
+    .gal-slide { display: none; }
+    .gal-slide.is-on { display: block; }
+    /* The image sets the height; the stage never crops it. On a phone this
+       is what keeps a 1680px-wide console screenshot readable rather than
+       letterboxed into a strip. */
+    .gal-slide img {
+      width: 100%; height: auto; display: block; cursor: zoom-in;
+      background: #121212;
+    }
+    .gal-cap {
+      padding: 10px 14px; font-size: 0.86em; color: var(--pf-text-muted);
+      border-top: 1px solid var(--pf-border); background: var(--pf-bg-card);
+    }
+    .gal-cap b { color: var(--pf-text); font-weight: 600; }
+    .gal-bar {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .gal-btn {
+      background: var(--pf-bg-card); color: var(--pf-text);
+      border: 1px solid var(--pf-border); border-radius: 4px;
+      font-family: inherit; font-size: 0.85em; padding: 6px 12px; cursor: pointer;
+      min-height: 38px;  /* a thumb-sized target, not a mouse-sized one */
+    }
+    .gal-btn:hover { border-color: var(--pf-red); color: #fff; }
+    .gal-count { font-size: 0.82em; color: var(--pf-text-muted); margin-left: auto; }
+    .gal-dots { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+    .gal-dot {
+      width: 10px; height: 10px; padding: 0; border-radius: 50%;
+      border: 1px solid var(--pf-border); background: #2b2b2b; cursor: pointer;
+    }
+    .gal-dot.is-on { background: var(--pf-red); border-color: var(--pf-red); }
+
+    /* Zoom: the screenshots are 1680px wide and full of small type, so the
+       slide view is always a reduction. Clicking opens the image at its own
+       size inside a scrollable overlay. */
+    .gal-zoom {
+      position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,0.94);
+      display: none; overflow: auto; padding: 0;
+    }
+    .gal-zoom.is-on { display: block; }
+    .gal-zoom img { display: block; max-width: none; cursor: zoom-out; }
+    .gal-zoom-close {
+      position: fixed; top: 12px; right: 14px; z-index: 91;
+      background: var(--pf-bg-card); color: var(--pf-text);
+      border: 1px solid var(--pf-border); border-radius: 4px;
+      font-family: inherit; font-size: 0.9em; padding: 8px 14px; cursor: pointer;
+    }
+    /* Fullscreen puts the stage itself into the fullscreen element, so the
+       caption travels with the picture instead of being left behind. */
+    .gal-stage:fullscreen { display: flex; flex-direction: column; justify-content: center; background: #000; }
+    .gal-stage:fullscreen .gal-slide.is-on { display: flex; flex-direction: column; justify-content: center; height: 100%; }
+    .gal-stage:fullscreen img { max-height: 92vh; object-fit: contain; }
+
+
+    /* MOBILE ------------------------------------------------------------
+       Measured, not guessed: at 390px both pages reported a scrollWidth of
+       665px. Tables and <pre> were never the problem - they already scroll
+       inside their own containers. It was inline <code> in prose, holding
+       unbreakable strings like a full `oc ... -o jsonpath='{...}'`, which
+       has no break opportunity and so widens the document itself. */
+    :not(pre) > code { overflow-wrap: anywhere; word-break: break-word; }
+    /* A long URL or path in ordinary text does the same thing. */
+    p a, td a, li a { overflow-wrap: anywhere; }
+    /* Belt and braces: nothing may push the page wider than the phone. */
+    html, body { overflow-x: hidden; }
+
+    @media (max-width: 560px) {
+      .page { padding-left: 14px; padding-right: 14px; }
+      /* Stack the gallery controls instead of letting them wrap into a
+         ragged two-and-a-half rows. */
+      .gal-bar { gap: 8px; }
+      .gal-btn { flex: 1 1 auto; }
+      .gal-count { flex-basis: 100%; margin-left: 0; text-align: right; }
+      .gal-cap { font-size: 0.82em; padding: 9px 11px; }
+      /* A screenshot 1680px wide is unreadable at 390px however it is
+         scaled, so the caption carries the meaning and the image is a
+         thumbnail you tap to open. */
+      .gal-slide img { cursor: zoom-in; }
+      table { font-size: 0.86em; }
+      th, td { padding: 8px 10px; }
+      pre { padding: 14px; font-size: 0.84em; }
+      /* auto-fit with a 290px minimum does not collapse on a 320px phone:
+         290 plus the card padding and the page gutters comes to more than
+         the screen, so the grid keeps one 290px column and lets it hang off
+         the right edge, where overflow-x: hidden quietly clips the text.
+         One explicit column, and the minimum stops mattering. */
+      .card-grid { grid-template-columns: 1fr; gap: 14px; }
+      .card { padding: 18px; }
+    }
+
     @media (max-width: 900px) {
       .hero h1 { font-size: 1.9em; }
       nav { flex-wrap: wrap; gap: 10px; }
@@ -150,7 +253,7 @@
   <div class="nav-links">
     <a href="#overview">Overview</a>
     <a href="#architecture">Architecture</a>
-    <a href="#products">Products</a>
+    <a href="#products">Products</a><a href="#gallery">Screens</a>
     <a href="#applications">Applications</a>
     <a href="#gateway-network">Gateway Network</a>
     <a href="#certificates">Certificates</a>
@@ -372,6 +475,114 @@ docs/sizing.md</code></pre>
       with the operator or the upstream repository it came from, in
       <a href="https://github.com/maximilianoPizarro/oil-and-gas-edge/blob/main/docs/images/ATTRIBUTION.md">docs/images/ATTRIBUTION.md</a>.
     </p>
+  </section>
+
+  <section id="gallery">
+    <h2>The running system</h2>
+    <p>Screenshots from a live install, in the order a walkthrough takes them: the shape first, then what it is made of, then each console showing its own part of it. Click any image to open it at full size, or use <b>Fullscreen</b>.</p>
+    <div class="gallery" id="gal">
+      <div class="gal-stage" id="gal-stage">
+        <figure class="gal-slide is-on">
+          <img src="images/architecture-en.png" alt="Architecture" />
+          <figcaption class="gal-cap"><b>Architecture.</b> The control room on the hub, the field sites, and the path an operator takes to reach them.</figcaption>
+        </figure>
+        <figure class="gal-slide">
+          <img src="images/product-map-en.png" alt="Product map" />
+          <figcaption class="gal-cap"><b>Product map.</b> Every product the pattern runs, grouped by the job it does here.</figcaption>
+        </figure>
+        <figure class="gal-slide">
+          <img src="images/sizing-en.png" alt="Sizing an MVP" loading="lazy" />
+          <figcaption class="gal-cap"><b>Sizing an MVP.</b> What to ask for, and why the worker count is the one number that is not negotiable.</figcaption>
+        </figure>
+        <figure class="gal-slide">
+          <img src="images/screens/03-openshift-topology.png" alt="OpenShift Topology" loading="lazy" />
+          <figcaption class="gal-cap"><b>OpenShift Topology.</b> The <b>ignition</b> namespace: the control-room Gateway, its waypoint, and the traffic generator.</figcaption>
+        </figure>
+        <figure class="gal-slide">
+          <img src="images/screens/04-openshift-virtualization.png" alt="OpenShift Virtualization" loading="lazy" />
+          <figcaption class="gal-cap"><b>OpenShift Virtualization.</b> Four virtual machines: three field sites and the HMI kiosk.</figcaption>
+        </figure>
+        <figure class="gal-slide">
+          <img src="images/screens/05-operators.png" alt="Operators" loading="lazy" />
+          <figcaption class="gal-cap"><b>Operators.</b> The operators the pattern depends on, installed and succeeded.</figcaption>
+        </figure>
+        <figure class="gal-slide">
+          <img src="images/screens/06-connectivity-link-policy-topology.png" alt="Connectivity Link policy topology" loading="lazy" />
+          <figcaption class="gal-cap"><b>Connectivity Link policy topology.</b> TLSPolicy to Gateway to HTTPRoute to rule, with the AuthPolicies beside them.</figcaption>
+        </figure>
+        <figure class="gal-slide">
+          <img src="images/screens/07-connectivity-link-gateways.png" alt="Gateways" loading="lazy" />
+          <figcaption class="gal-cap"><b>Gateways.</b> The ingress Gateway and the two mesh waypoints, all programmed.</figcaption>
+        </figure>
+        <figure class="gal-slide">
+          <img src="images/screens/08-connectivity-link-api-products.png" alt="API products" loading="lazy" />
+          <figcaption class="gal-cap"><b>API products.</b> What the developer portal publishes: the control room, and the ENTSOG feed behind the same policies.</figcaption>
+        </figure>
+        <figure class="gal-slide">
+          <img src="images/screens/09-keycloak-realms.png" alt="Keycloak realms" loading="lazy" />
+          <figcaption class="gal-cap"><b>Keycloak realms.</b> The <b>oilgas</b> realm that fronts both the Gateway and the Developer Hub.</figcaption>
+        </figure>
+        <figure class="gal-slide">
+          <img src="images/screens/10-service-mesh-console.png" alt="Service Mesh" loading="lazy" />
+          <figcaption class="gal-cap"><b>Service Mesh.</b> The mesh as the console sees it: control plane, data plane, and the enrolled namespace.</figcaption>
+        </figure>
+        <figure class="gal-slide">
+          <img src="images/screens/11-kiali-traffic-graph.png" alt="Kiali traffic graph" loading="lazy" />
+          <figcaption class="gal-cap"><b>Kiali traffic graph.</b> Live traffic through the waypoint, including the two-hop relayed path that gives traces a shape.</figcaption>
+        </figure>
+        <figure class="gal-slide">
+          <img src="images/screens/12-kiali-traces.png" alt="Distributed traces" loading="lazy" />
+          <figcaption class="gal-cap"><b>Distributed traces.</b> Traces for the control-room service, sampled over the last ten minutes.</figcaption>
+        </figure>
+        <figure class="gal-slide">
+          <img src="images/screens/13-grafana-dashboard.png" alt="Grafana" loading="lazy" />
+          <figcaption class="gal-cap"><b>Grafana.</b> Request rate, p95 latency, gateway errors, and messages per device topic.</figcaption>
+        </figure>
+        <figure class="gal-slide">
+          <img src="images/screens/14-argocd-applications.png" alt="GitOps" loading="lazy" />
+          <figcaption class="gal-cap"><b>GitOps.</b> Every application in the pattern, with the repository and path each one renders from.</figcaption>
+        </figure>
+        <figure class="gal-slide">
+          <img src="images/screens/15-kafka-topics.png" alt="Kafka topics" loading="lazy" />
+          <figcaption class="gal-cap"><b>Kafka topics.</b> One topic per field site plus the fan-in topic, fully replicated.</figcaption>
+        </figure>
+        <figure class="gal-slide">
+          <img src="images/screens/16-ignition-device-connections.png" alt="Ignition device connections" loading="lazy" />
+          <figcaption class="gal-cap"><b>Ignition device connections.</b> The three simulators, staged as configuration resources before the Gateway starts, all running.</figcaption>
+        </figure>
+        <figure class="gal-slide">
+          <img src="images/screens/17-ignition-gateway-network.png" alt="Gateway Network" loading="lazy" />
+          <figcaption class="gal-cap"><b>Gateway Network.</b> The issuing certificate approved, ready for field gateways to dial in.</figcaption>
+        </figure>
+        <figure class="gal-slide">
+          <img src="images/screens/18-ignition-modules.png" alt="Ignition modules" loading="lazy" />
+          <figcaption class="gal-cap"><b>Ignition modules.</b> Ignition 8.3.10 Standard and the modules the control room loads.</figcaption>
+        </figure>
+        <figure class="gal-slide">
+          <img src="images/screens/19-developer-hub-catalog-graph.png" alt="Developer Hub catalog" loading="lazy" />
+          <figcaption class="gal-cap"><b>Developer Hub catalog.</b> The architecture as a graph, reached with the same realm account as the HMI.</figcaption>
+        </figure>
+        <figure class="gal-slide">
+          <img src="images/screens/20-developer-hub-techdocs.png" alt="TechDocs" loading="lazy" />
+          <figcaption class="gal-cap"><b>TechDocs.</b> Documentation built in the Hub from the same repository the charts come from.</figcaption>
+        </figure>
+        <figure class="gal-slide">
+          <img src="images/screens/21-vault-device-secrets.png" alt="Vault" loading="lazy" />
+          <figcaption class="gal-cap"><b>Vault.</b> The three device certificates a PushSecret wrote, which External Secrets then projects into the field namespace.</figcaption>
+        </figure>
+        <figure class="gal-slide">
+          <img src="images/screens/22-certificates.png" alt="Certificates" loading="lazy" />
+          <figcaption class="gal-cap"><b>Certificates.</b> Every certificate cert-manager issues for the pattern: the gateway, the Gateway Network, and one per device.</figcaption>
+        </figure>
+      </div>
+      <div class="gal-bar">
+        <button class="gal-btn" id="gal-prev" type="button">&#8592; Previous</button>
+        <button class="gal-btn" id="gal-next" type="button">Next &#8594;</button>
+        <button class="gal-btn" id="gal-full" type="button">Fullscreen</button>
+        <span class="gal-count"><span id="gal-i">1</span> of 23</span>
+      </div>
+      <div class="gal-dots" id="gal-dots"></div>
+    </div>
   </section>
 
   <section id="applications">
@@ -1265,5 +1476,93 @@ topics:
 })();
 </script>
 
+
+  <!-- GALLERY ----------------------------------------------------------
+       Plain DOM, no dependencies. Keyboard arrows, swipe, click-to-zoom and
+       the Fullscreen API. Everything degrades to a plain list of figures if
+       scripting is off, because the slides are real <figure> elements. -->
+  <div class="gal-zoom" id="gal-zoom">
+    <button class="gal-zoom-close" id="gal-zoom-close" type="button">Close &#10005;</button>
+    <img id="gal-zoom-img" src="" alt="" />
+  </div>
+  <script>
+  (function () {
+    var stage = document.getElementById('gal-stage');
+    if (!stage) return;
+    var slides = [].slice.call(stage.querySelectorAll('.gal-slide'));
+    var dots = document.getElementById('gal-dots');
+    var counter = document.getElementById('gal-i');
+    var zoom = document.getElementById('gal-zoom');
+    var zoomImg = document.getElementById('gal-zoom-img');
+    var at = 0;
+
+    slides.forEach(function (s, i) {
+      var d = document.createElement('button');
+      d.className = 'gal-dot' + (i === 0 ? ' is-on' : '');
+      d.type = 'button';
+      d.setAttribute('aria-label', String(i + 1));
+      d.addEventListener('click', function () { show(i); });
+      dots.appendChild(d);
+    });
+
+    function show(i) {
+      at = (i + slides.length) % slides.length;
+      slides.forEach(function (s, n) { s.classList.toggle('is-on', n === at); });
+      [].forEach.call(dots.children, function (d, n) { d.classList.toggle('is-on', n === at); });
+      counter.textContent = String(at + 1);
+      // A lazy image two slides ahead has usually not started loading, and
+      // the gap shows as a blank frame on a slow connection.
+      var nxt = slides[(at + 1) % slides.length].querySelector('img');
+      if (nxt) nxt.loading = 'eager';
+    }
+
+    document.getElementById('gal-prev').addEventListener('click', function () { show(at - 1); });
+    document.getElementById('gal-next').addEventListener('click', function () { show(at + 1); });
+
+    document.getElementById('gal-full').addEventListener('click', function () {
+      if (document.fullscreenElement) { document.exitFullscreen(); return; }
+      if (stage.requestFullscreen) stage.requestFullscreen();
+      else if (stage.webkitRequestFullscreen) stage.webkitRequestFullscreen();
+    });
+
+    stage.addEventListener('click', function (e) {
+      if (e.target.tagName !== 'IMG' || document.fullscreenElement) return;
+      zoomImg.src = e.target.src;
+      zoomImg.alt = e.target.alt;
+      zoom.classList.add('is-on');
+      document.body.style.overflow = 'hidden';
+    });
+    function closeZoom() {
+      zoom.classList.remove('is-on');
+      zoomImg.src = '';
+      document.body.style.overflow = '';
+    }
+    document.getElementById('gal-zoom-close').addEventListener('click', closeZoom);
+    zoomImg.addEventListener('click', closeZoom);
+
+    document.addEventListener('keydown', function (e) {
+      if (zoom.classList.contains('is-on')) { if (e.key === 'Escape') closeZoom(); return; }
+      // Only steer the gallery when it is the thing on screen.
+      var r = stage.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > window.innerHeight) return;
+      if (e.key === 'ArrowLeft') show(at - 1);
+      if (e.key === 'ArrowRight') show(at + 1);
+    });
+
+    // Swipe. A horizontal drag beats a vertical one only past 40px, so an
+    // ordinary scroll down the page does not flick through the slides.
+    var x0 = null, y0 = null;
+    stage.addEventListener('touchstart', function (e) {
+      x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
+    }, { passive: true });
+    stage.addEventListener('touchend', function (e) {
+      if (x0 === null) return;
+      var dx = e.changedTouches[0].clientX - x0;
+      var dy = e.changedTouches[0].clientY - y0;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) show(at + (dx < 0 ? 1 : -1));
+      x0 = y0 = null;
+    }, { passive: true });
+  })();
+  </script>
 </body>
 </html>

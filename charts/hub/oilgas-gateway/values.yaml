@@ -44,3 +44,36 @@ entsog:
   host: transparency.entsog.eu
   pathPrefix: /entsog
   serviceName: entsog
+
+# Catalogue entries for Connectivity Link's developer portal.
+#
+# The Gateway routes and the policies apply whether or not these exist, so it
+# is easy to ship without them and never notice - until someone opens the
+# portal, or the console's API Products page, and finds nothing there. An
+# HTTPRoute says where traffic goes; an APIProduct says what the thing IS,
+# who owns it, and where it is documented.
+apiProducts:
+  enabled: true
+  contact:
+    team: Oil and Gas Operators
+    url: https://github.com/maximilianoPizarro/oil-and-gas-edge
+  items:
+    - name: ignition-control-room
+      displayName: Ignition Control Room
+      description: >-
+        The control-room Gateway behind Connectivity Link. Reached with a
+        realm account; the Gateway's own admin login is separate.
+      route: ignition
+      version: 8.3.10
+      tags: [scada, ignition, control-room]
+      # Same entity the Developer Hub catalogue documents, so the portal and
+      # the Hub describe this API from one source rather than two.
+      techdocsRef: component:default/control-room
+    - name: entsog-transparency
+      displayName: ENTSOG Transparency Platform
+      description: >-
+        European gas transparency data, proxied through the same gateway so
+        the external feed carries the same policies as everything else.
+      route: entsog
+      version: "1.0.0"
+      tags: [entsog, transparency, upstream]
