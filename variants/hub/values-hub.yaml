@@ -356,6 +356,10 @@ clusterGroup:
       path: charts/hub/tracing
       annotations:
         argocd.argoproj.io/sync-wave: "19"
+      overrides:
+        # Where Kiali links for dashboards.
+        - name: grafana.host
+          value: 'grafana.{{ .Values.global.localClusterDomain }}'
 
     developer-hub:
       name: developer-hub

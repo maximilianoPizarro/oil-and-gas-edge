@@ -44,6 +44,16 @@ kiali:
   name: kiali
   namespace: istio-system
 
+# Where Kiali links for dashboards. It defaults to looking beside itself,
+# which on this cluster is nowhere: the status check then fails on every
+# poll and the "View in Grafana" links lead nowhere.
+grafana:
+  enabled: true
+  serviceName: oilgas-grafana-service
+  namespace: oilgas
+  # values-hub.yaml sets this from the cluster domain.
+  host: grafana.apps.cluster.example.com
+
 # Puts the application namespaces into the ambient mesh. Nothing about an
 # Istio install enrols a namespace on its own, so without this the control
 # room and the Kafka side of the pattern produce no Istio telemetry at all:
