@@ -812,6 +812,23 @@ oc get externalsecret,pushsecret -A</code></pre>
   <section id="troubleshooting">
     <h2>Resolución de problemas</h2>
 
+    <h3>Ignition no muestra ningún dispositivo</h3>
+    <p>
+      Los simuladores no son parte del chart de Ignition. El Job <code>mock-devices</code> los publica contra
+      la API de configuración, y necesita un token de API de Ignition que solo existe una vez que lo creás en
+      el Gateway. Hasta que ese token esté en Vault el Job no puede correr, <code>mock-devices</code> queda
+      Degraded por su ExternalSecret, y la sala de control muestra la lista de dispositivos vacía aunque todo
+      lo demás esté sano.
+    </p>
+    <pre><code>oc get externalsecret -n ignition control-room-ignition-api-token
+oc get application -n oil-and-gas-edge-hub mock-devices</code></pre>
+    <p>
+      Las máquinas de campo son otra capa. Cada una bootea RHEL y corre un cloud-init que instala MicroShift
+      e Ignition Edge y recién después abre la conexión saliente de Gateway Network, así que una VM en
+      <code>Running</code> todavía no es un sitio en la sala de control. Ese bootstrap necesita que el guest
+      alcance los repositorios de RHEL.
+    </p>
+
     <h3>register-mock-devices falla una y otra vez</h3>
     <p>
       El Job termina con 1 cuando el archivo del token está vacío. Ese es el estado esperado antes de crear el
