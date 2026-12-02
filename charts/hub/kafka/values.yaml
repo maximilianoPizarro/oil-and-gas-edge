@@ -21,4 +21,6 @@ topics:
   - oilgas.devices.events
 
 metrics:
-  serviceMonitor: true
+  # A PodMonitor: the JMX exporter port only exists on the broker pod, not
+  # on any Service, so a ServiceMonitor scrapes nothing. See podmonitor.yaml.
+  podMonitor: true

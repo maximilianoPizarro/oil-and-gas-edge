@@ -10,6 +10,8 @@ metadata:
     argocd.argoproj.io/sync-wave: "2"
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
+  # Same reason as the datasource: a restarted Grafana loses it.
+  resyncPeriod: {{ .Values.grafana.resyncPeriod | quote }}
   instanceSelector:
     matchLabels:
       dashboards: {{ .Values.grafana.instanceSelector.dashboards }}
@@ -29,7 +31,7 @@ spec:
           "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
           "targets": [
             {
-              "expr": "sum(rate(istio_requests_total{request_host=~\"ignition\\..*\"}[5m]))",
+              "expr": "sum(rate(istio_requests_total{destination_service_namespace=\"ignition\"}[5m]))",
               "legendFormat": "requests"
             }
           ],
@@ -41,7 +43,7 @@ spec:
           "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
           "targets": [
             {
-              "expr": "histogram_quantile(0.95, sum(rate(istio_request_duration_milliseconds_bucket{request_host=~\"ignition\\..*\"}[5m])) by (le))",
+              "expr": "histogram_quantile(0.95, sum(rate(istio_request_duration_milliseconds_bucket{destination_service_namespace=\"ignition\"}[5m])) by (le))",
               "legendFormat": "p95"
             }
           ],
@@ -53,7 +55,7 @@ spec:
           "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
           "targets": [
             {
-              "expr": "sum(rate(istio_requests_total{request_host=~\"ignition\\..*\",response_code=~\"4..|5..\"}[5m]))",
+              "expr": "sum(rate(istio_requests_total{destination_service_namespace=\"ignition\",response_code=~\"4..|5..\"}[5m]))",
               "legendFormat": "errors"
             }
           ],

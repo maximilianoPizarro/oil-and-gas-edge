@@ -343,7 +343,7 @@ docs/sizing.md</code></pre>
         <tr><td><code>5</code></td><td><strong>cert-manager-config</strong></td><td><code>cert-manager</code></td><td>Pulled from <a href="https://github.com/maximilianoPizarro/rhbk-cert">rhbk-cert</a> with ACME off and self-signed on. Creates the lab CA.</td></tr>
         <tr><td><code>6</code></td><td><strong>oilgas-identity</strong></td><td><code>keycloak</code></td><td>Realm <code>oilgas</code>, client <code>ignition-hmi</code>, the confidential <code>developer-hub</code> client, and the Job that converges the realm after the first import.</td></tr>
         <tr><td><code>7</code></td><td><strong>device-certs</strong></td><td><code>oilgas</code></td><td>ClusterIssuer <code>oilgas-device-ca</code>, one Certificate per site, PushSecret to Vault, ExternalSecret back to the edge.</td></tr>
-        <tr><td><code>9</code></td><td><strong>kafka</strong></td><td><code>oilgas</code></td><td>Single-node KRaft cluster <code>oilgas</code>, four topics, JMX ServiceMonitor.</td></tr>
+        <tr><td><code>9</code></td><td><strong>kafka</strong></td><td><code>oilgas</code></td><td>Single-node KRaft cluster <code>oilgas</code>, four topics, JMX PodMonitor.</td></tr>
         <tr><td><code>10</code></td><td><strong>control-room</strong></td><td><code>ignition</code></td><td>Ignition 8.3 Standard, SCC <code>ignition</code>, GAN Service <code>:8060</code>, HTTP Service <code>:8088</code>.</td></tr>
         <tr><td><code>11</code></td><td><strong>oilgas-gateway</strong></td><td><code>oilgas</code></td><td>Istio Gateway, TLSPolicy, HTTPRoutes, the <code>oilgas-login</code> OIDCPolicy, and the passthrough Route that publishes the Gateway on the <code>*.apps</code> wildcard. After control-room, whose Service it routes to.</td></tr>
         <tr><td><code>12</code></td><td><strong>kafka-console</strong></td><td><code>oilgas</code></td><td>Streams console for the <code>oilgas</code> cluster.</td></tr>
@@ -539,7 +539,9 @@ oc get externalsecret -n oilgas-edge</code></pre>
     </div>
     <p>
       The cluster is a <strong>single-node KRaft</strong> Kafka 4.1.0 with a 20 GiB <code>gp3-csi</code> volume, sized for
-      a demonstration and not for production durability. A ServiceMonitor scrapes the JMX exporter.
+      a demonstration and not for production durability. A PodMonitor scrapes the JMX exporter: Strimzi
+      publishes it on the broker pod as <code>tcp-prometheus</code> 9404 and on no Service port, so a
+      ServiceMonitor selects the right Services and then scrapes a port that is not there.
       The Streams console is a separate operator from the broker (<code>amq-streams-console</code>, channel <code>stable</code>).
       It reads listener <code>plain</code> and does not create a Kafka user. User-workload monitoring must be enabled or the metrics pane stays empty. The four topics still appear without it.
     </p>
@@ -875,6 +877,19 @@ oc get svc -n oilgas oilgas-gateway-istio</code></pre>
       <code>authentication requires session support</code> on <code>/oidc/start</code> means
       <code>auth.session.secret</code> is missing from the app-config. Note that this chart's app-config is a
       subPath mount, which kubelet never refreshes, so a change to it needs the Deployment rolled.
+    </p>
+
+    <h3>Grafana panels are empty or say bad_data</h3>
+    <p>
+      <code>bad_data ... parse error: unknown escape sequence</code> comes from a PromQL string: a regex
+      written as <code>"ignition\..*"</code> is rejected, because <code>\.</code> is not a valid escape
+      inside a double-quoted PromQL string. Use a character class instead. Panels that parse but return
+      nothing are usually filtering on a label Istio does not emit — <code>request_host</code> is not one of
+      them; the destination labels are.
+    </p>
+    <p>
+      This Grafana keeps no volume, so a restarted pod comes back with an empty database until the operator
+      pushes the dashboard and datasource in again. That is what <code>resyncPeriod</code> bounds.
     </p>
 
     <h3>Grafana panels say DS_PROMETHEUS not found</h3>

@@ -1,6 +1,11 @@
-{{- if .Values.metrics.serviceMonitor }}
+{{- if .Values.metrics.podMonitor }}
+# A PodMonitor, not a ServiceMonitor. Strimzi exposes the JMX exporter on
+# the broker pod as tcp-prometheus 9404 and publishes no Service port for
+# it, so a ServiceMonitor selects the right Services and then scrapes a
+# port that does not exist there: no target, no error, and every Kafka
+# panel on the dashboard stays empty.
 apiVersion: monitoring.coreos.com/v1
-kind: ServiceMonitor
+kind: PodMonitor
 metadata:
   name: {{ .Values.cluster.name }}-kafka
   namespace: {{ .Release.Namespace }}
@@ -15,8 +20,8 @@ spec:
     matchLabels:
       strimzi.io/cluster: {{ .Values.cluster.name }}
       strimzi.io/kind: Kafka
-      strimzi.io/name: {{ .Values.cluster.name }}-kafka
-  endpoints:
-    - port: tcp-prometheus
+  podMetricsEndpoints:
+    - path: /metrics
+      port: tcp-prometheus
       interval: 30s
 {{- end }}

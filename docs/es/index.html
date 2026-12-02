@@ -346,7 +346,7 @@ docs/sizing.md</code></pre>
         <tr><td><code>5</code></td><td><strong>cert-manager-config</strong></td><td><code>cert-manager</code></td><td>Traída de <a href="https://github.com/maximilianoPizarro/rhbk-cert">rhbk-cert</a> con ACME apagado y self-signed encendido. Crea la CA de laboratorio.</td></tr>
         <tr><td><code>6</code></td><td><strong>oilgas-identity</strong></td><td><code>keycloak</code></td><td>Realm <code>oilgas</code>, client <code>ignition-hmi</code>, el client confidencial <code>developer-hub</code> y el Job que converge el realm después del primer import.</td></tr>
         <tr><td><code>7</code></td><td><strong>device-certs</strong></td><td><code>oilgas</code></td><td>ClusterIssuer <code>oilgas-device-ca</code>, un Certificate por sitio, PushSecret a Vault y ExternalSecret de vuelta al borde.</td></tr>
-        <tr><td><code>9</code></td><td><strong>kafka</strong></td><td><code>oilgas</code></td><td>Clúster KRaft de un nodo <code>oilgas</code>, cuatro tópicos, ServiceMonitor del exporter JMX.</td></tr>
+        <tr><td><code>9</code></td><td><strong>kafka</strong></td><td><code>oilgas</code></td><td>Clúster KRaft de un nodo <code>oilgas</code>, cuatro tópicos, PodMonitor del exporter JMX.</td></tr>
         <tr><td><code>10</code></td><td><strong>control-room</strong></td><td><code>ignition</code></td><td>Ignition 8.3 Standard, SCC <code>ignition</code>, Service GAN <code>:8060</code>, Service HTTP <code>:8088</code>.</td></tr>
         <tr><td><code>11</code></td><td><strong>oilgas-gateway</strong></td><td><code>oilgas</code></td><td>Gateway de Istio, TLSPolicy, HTTPRoutes, la OIDCPolicy <code>oilgas-login</code> y el Route passthrough que publica el Gateway en el comodín <code>*.apps</code>. Después de control-room, cuyo Service enruta.</td></tr>
         <tr><td><code>12</code></td><td><strong>kafka-console</strong></td><td><code>oilgas</code></td><td>Consola de Streams para el clúster <code>oilgas</code>.</td></tr>
@@ -545,7 +545,7 @@ oc get externalsecret -n oilgas-edge</code></pre>
     </div>
     <p>
       El clúster es un Kafka 4.1.0 <strong>KRaft de un solo nodo</strong> con un volumen <code>gp3-csi</code> de 20 GiB,
-      dimensionado para una demostración y no para durabilidad productiva. Un ServiceMonitor raspa el exporter
+      dimensionado para una demostración y no para durabilidad productiva. Un PodMonitor raspa el exporter
       JMX.
       La consola de Streams es un operador distinto del broker (<code>amq-streams-console</code>, canal <code>stable</code>).
       Lee el listener <code>plain</code> y no crea un usuario de Kafka. El monitoreo de user-workload tiene que estar habilitado o el panel de métricas queda vacío. Los cuatro tópicos aparecen igual sin eso.
@@ -889,6 +889,19 @@ oc get svc -n oilgas oilgas-gateway-istio</code></pre>
       <code>authentication requires session support</code> en <code>/oidc/start</code> significa que falta
       <code>auth.session.secret</code> en el app-config. Ojo: el app-config de este chart es un montaje
       subPath, que kubelet nunca refresca, así que un cambio ahí necesita que se recree el Deployment.
+    </p>
+
+    <h3>Los paneles de Grafana están vacíos o dicen bad_data</h3>
+    <p>
+      <code>bad_data ... parse error: unknown escape sequence</code> viene de un string de PromQL: una regex
+      escrita como <code>"ignition\..*"</code> se rechaza, porque <code>\.</code> no es un escape válido
+      dentro de un string entre comillas dobles de PromQL. Hay que usar una clase de caracteres. Los paneles
+      que sí parsean pero no devuelven nada suelen estar filtrando por una etiqueta que Istio no emite:
+      <code>request_host</code> no es una de ellas; las de destino sí.
+    </p>
+    <p>
+      Este Grafana no tiene volumen, así que un pod reiniciado vuelve con la base vacía hasta que el operator
+      reinyecta el dashboard y el datasource. Eso es lo que acota <code>resyncPeriod</code>.
     </p>
 
     <h3>Los paneles de Grafana dicen DS_PROMETHEUS not found</h3>

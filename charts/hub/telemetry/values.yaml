@@ -19,6 +19,10 @@ grafana:
   datasourceName: Thanos
   # Still pinned, so the datasource itself is stable across renders.
   datasourceUID: oilgas-thanos
+  # How often the operator re-pushes the dashboard and datasource into
+  # Grafana. Grafana here keeps no volume, so this is also the worst-case
+  # time a restarted instance takes to come back with its panels working.
+  resyncPeriod: 5m
 
   instance:
     # Set false on a cluster that already runs a Grafana carrying the
