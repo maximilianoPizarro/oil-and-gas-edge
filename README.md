@@ -16,6 +16,12 @@ Sizing and the test checklist are in [docs/sizing.md](docs/sizing.md).
 
 ## Architecture
 
+![Twenty-two products in seven labelled planes, each card carrying the product's official mark, its name, and what it does on this cluster. The planes are platform, application, access and identity, secrets, observability, developer experience, and automation. Automation is drawn apart, in gold, holding the one product the pattern does not install.](docs/images/product-map-en.png)
+
+Twenty-two products across seven planes. Ansible Automation Platform is the one the pattern does not
+install: it keeps the seam open instead, described under
+[Where Ansible Automation Platform fits](#where-ansible-automation-platform-fits).
+
 ```text
 operator laptop or hmi-kiosk (Firefox only)
     -> Connectivity Link Gateway -> Keycloak realm oilgas

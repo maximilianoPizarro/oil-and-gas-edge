@@ -150,6 +150,7 @@
   <div class="nav-links">
     <a href="#overview">Overview</a>
     <a href="#architecture">Architecture</a>
+    <a href="#products">Products</a>
     <a href="#applications">Applications</a>
     <a href="#gateway-network">Gateway Network</a>
     <a href="#certificates">Certificates</a>
@@ -341,6 +342,36 @@ charts/hub/telemetry/              # Istio Telemetry + Grafana dashboard
 charts/hub/device-edge/            # field VMs, MicroShift cloud-init, kiosk
 values-secret.yaml.template
 docs/sizing.md</code></pre>
+  </section>
+
+  <section id="products">
+    <h2>Every product in the pattern</h2>
+    <p>
+      The <a href="#architecture">architecture figure</a> is the shape: who talks to whom, and over what.
+      This one is the inventory. Every product the pattern runs, grouped by the job it does here, and
+      labelled with the role or the count it carries on this cluster rather than the one on its datasheet.
+    </p>
+    <figure>
+      <img src="images/product-map-en.png" alt="Twenty-two products in seven labelled planes, each card carrying the product's official mark, its name, and what it does on this cluster. The planes are platform, application, access and identity, secrets, observability, developer experience, and automation. Automation is drawn apart, in gold, holding the one product the pattern does not install." />
+      <figcaption>Twenty-two products across seven planes. Ansible Automation Platform is the one not installed here; the pattern keeps its seam open. Most of the rest arrives with the hub cluster template, and the pattern reuses it in place instead of installing a second copy.</figcaption>
+    </figure>
+    <p>
+      Ansible Automation Platform is the one entry that is not running. It is drawn as the adjacent day-2
+      plane rather than as a component, because that is what it is here: the seam is Kafka, and nothing in
+      the pattern has to change to make room for it. <a href="#architecture">Where Ansible Automation
+      Platform fits</a> works the leak-indicator case through end to end.
+    </p>
+    <p>
+      Every mark is an official one, and the rule is simply whichever official mark actually identifies
+      the component. Eight come from <code>spec.icon</code> on the installed operator's
+      ClusterServiceVersion; the rest come from Red Hat's published technology icons or the upstream
+      project. For cert-manager and External Secrets the operator icon is the plain Red Hat corporate
+      logo — byte-identical between the two — so the project's own mark is used instead, because two
+      cards wearing the same hat identify nothing. The <em>community</em> tag on Grafana and HashiCorp
+      Vault marks the project, not the mark: those two are not Red Hat products. Every file is credited,
+      with the operator or the upstream repository it came from, in
+      <a href="https://github.com/maximilianoPizarro/oil-and-gas-edge/blob/main/docs/images/ATTRIBUTION.md">docs/images/ATTRIBUTION.md</a>.
+    </p>
   </section>
 
   <section id="applications">

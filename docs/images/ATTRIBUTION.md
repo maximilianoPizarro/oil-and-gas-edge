@@ -19,6 +19,34 @@ upstream files listed below, placed unmodified except where noted.
 | Grafana | `public/img/grafana_icon.svg` in [grafana/grafana](https://github.com/grafana/grafana) |
 | Ignition | `Logo-Ignition-Check.svg`, the `icon` declared by the `ignition` chart this pattern depends on |
 | Red Hat Developer Hub | `packages/app/public/favicon-96x96.png` in [redhat-developer/rhdh](https://github.com/redhat-developer/rhdh) |
+| Red Hat OpenShift GitOps | `spec.icon[0]` of the `Red Hat OpenShift GitOps` ClusterServiceVersion, `openshift-gitops-operator.v1.22.5`, base64-decoded to PNG |
+| Validated Patterns Operator | `spec.icon[0]` of the `Validated Patterns Operator` ClusterServiceVersion, `patterns-operator.v0.0.84`, base64-decoded to PNG |
+| OpenShift Virtualization | `spec.icon[0]` of the `OpenShift Virtualization` ClusterServiceVersion, `kubevirt-hyperconverged-operator.v4.22.18`, base64-decoded to SVG |
+| Streams for Apache Kafka | `spec.icon[0]` of the `Streams for Apache Kafka` ClusterServiceVersion, `amqstreams.v3.2.2-10`, base64-decoded to SVG |
+| Kiali | `spec.icon[0]` of the `Kiali Operator` ClusterServiceVersion, `kiali-operator.v2.33.1`, base64-decoded to SVG |
+| Red Hat build of OpenTelemetry | `spec.icon[0]` of the `Red Hat build of OpenTelemetry` ClusterServiceVersion, `opentelemetry-operator.v0.158.0-202611240509`, base64-decoded to PNG |
+| Tempo | `spec.icon[0]` of the `Tempo Operator` ClusterServiceVersion, `tempo-operator.v0.22.0-6`, base64-decoded to PNG |
+| Cluster Observability Operator | `spec.icon[0]` of the `Cluster Observability Operator` ClusterServiceVersion, `cluster-observability-operator.v1.5.5`, base64-decoded to SVG |
+| Red Hat Ansible Automation Platform | `src/technology-icons/ansible.svg` in [RedHatInsights/frontend-assets](https://github.com/RedHatInsights/frontend-assets) — the Ansible logomark, not `ansible-automation-platform-operator.svg`, which belongs to that repo's generic operator set and draws a gear and a lightning bolt rather than the product's own mark |
+| HashiCorp Vault | `packages/flight-icons/svg/vault-color-24.svg` in [hashicorp/design-system](https://github.com/hashicorp/design-system), HashiCorp's own icon set |
+
+A mark credited to a ClusterServiceVersion is the file the operator itself ships in `spec.icon[0]`, read
+off this pattern's hub cluster and written out with the extension that the adjacent
+`spec.icon[0].mediatype` declares. That field is the authority for Red Hat product marks, so nothing
+here is redrawn or substituted:
+
+```bash
+oc get csv -A -o json \
+  | jq -r '[.items[] | select(.spec.displayName == "Tempo Operator")][0].spec.icon[0].base64data' \
+  | tr -d '\r\n' | base64 -d > tools/diagrams/assets/tempo.png
+```
+
+`streams-for-apache-kafka.svg` is the current product mark. The `Streams for Apache Kafka Console`
+CSV, `amq-streams-console.v3.2.2-7`, carries a byte-identical icon, so the one file covers both the
+broker and the console. The older `amq.svg` is kept unchanged because the existing figures use it.
+
+`validated-patterns.png` is a palette PNG with no alpha channel, so it carries an opaque white
+background. Place it on a white tile; on the dark stage it would otherwise read as a white square.
 
 The console application menu in `charts/hub/console-links` reuses the marks above from
 `charts/hub/console-links/files`, embedded in each `ConsoleLink` as a data URI so the menu renders

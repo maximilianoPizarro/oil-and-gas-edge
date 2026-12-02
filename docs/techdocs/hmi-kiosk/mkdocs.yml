@@ -1,5 +1,7 @@
 site_name: HMI Kiosk
 theme:
   name: material
+plugins:
+  - techdocs-core
 nav:
   - Overview: index.md

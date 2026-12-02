@@ -98,9 +98,12 @@ data:
     {{- end }}
     techdocs:
       # Built inside the Hub, on demand, and cached on local disk. The image
-      # ships mkdocs and the material theme, which is why the generated
-      # mkdocs.yml files use material directly: techdocs-core is not
-      # installed, and naming it as a plugin fails the build.
+      # carries a virtualenv at /opt/techdocs-venv holding mkdocs, the
+      # material theme and techdocs-core, so the generated mkdocs.yml files
+      # name techdocs-core and get the Backstage chrome rather than a bare
+      # Material site inside a frame. A comment here once claimed that
+      # plugin was absent; it is not, and believing it cost all seven sites
+      # their theme.
       builder: local
       generator:
         runIn: local

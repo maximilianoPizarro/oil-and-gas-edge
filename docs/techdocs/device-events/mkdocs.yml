@@ -1,5 +1,7 @@
 site_name: Device Events Bridge
 theme:
   name: material
+plugins:
+  - techdocs-core
 nav:
   - Overview: index.md

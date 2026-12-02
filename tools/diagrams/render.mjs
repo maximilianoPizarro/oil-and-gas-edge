@@ -7,6 +7,9 @@
 // The renderer drives a headless Chromium over a generated HTML page, so the
 // figures are reproducible from source instead of being hand-drawn binaries.
 // Set CHROME_PATH when the browser is not in one of the default locations.
+//
+// Each figure comes out at its own stage size: 1280x720 unless its entry in
+// DIAGRAMS declares `width` / `height`. See `stageSize()` in theme.mjs.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -14,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
 import { DIAGRAMS, STRINGS } from './diagrams.mjs';
-import { FONTS, STAGE, css, stage } from './theme.mjs';
+import { FONTS, css, stage, stageSize } from './theme.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '..', '..');
@@ -92,7 +95,8 @@ function page({ title, body, styles }) {
 <style>${styles}</style></head><body>${body}</body></html>`;
 }
 
-function shoot(chrome, htmlFile, outFile) {
+/** `size` is the diagram's stage: the window is sized to it, so is the PNG. */
+function shoot(chrome, htmlFile, outFile, size) {
   const result = spawnSync(
     chrome,
     [
@@ -102,7 +106,7 @@ function shoot(chrome, htmlFile, outFile) {
       '--hide-scrollbars',
       '--force-device-scale-factor=1',
       '--default-background-color=00000000',
-      `--window-size=${STAGE.w},${STAGE.h}`,
+      `--window-size=${size.w},${size.h}`,
       '--virtual-time-budget=4000',
       `--screenshot=${outFile}`,
       pathToFileURL(htmlFile).href,
@@ -123,7 +127,18 @@ async function main() {
 
   await ensureFonts();
   const chrome = chromeBinary();
-  const styles = css(fontFaces());
+
+  // The stylesheet pins the page to the stage, so it varies with the stage
+  // size. The embedded fonts are megabytes of base64 and do not vary, so the
+  // sheet is built once per distinct size rather than once per figure.
+  const faces = fontFaces();
+  const sheets = new Map();
+  const stylesFor = (size) => {
+    const key = `${size.w}x${size.h}`;
+    if (!sheets.has(key)) sheets.set(key, css(faces, size));
+    return sheets.get(key);
+  };
+
   const cachedAssets = new Map();
   const asset = (name) => {
     if (!cachedAssets.has(name)) cachedAssets.set(name, dataUri(join(ASSETS, name)));
@@ -135,15 +150,19 @@ async function main() {
   mkdirSync(OUT_DIR, { recursive: true });
 
   for (const diagram of wanted) {
+    // Size is declared per diagram and shared by both languages, so the
+    // English and Spanish cuts of a figure stay pixel-comparable.
+    const size = stageSize(diagram);
+    const styles = stylesFor(size);
     for (const lang of ['en', 'es']) {
       const strings = STRINGS[lang][diagram.key];
       const spec = diagram.build(asset, strings);
-      const body = stage({ ...spec, logo });
+      const body = stage({ ...spec, logo, size });
       const htmlFile = join(CACHE, 'html', `${diagram.id}-${lang}.html`);
       const outFile = join(OUT_DIR, `${diagram.id}-${lang}.png`);
       writeFileSync(htmlFile, page({ title: spec.title, body, styles }), 'utf8');
-      shoot(chrome, htmlFile, outFile);
-      process.stdout.write(`rendered docs/images/${diagram.id}-${lang}.png\n`);
+      shoot(chrome, htmlFile, outFile, size);
+      process.stdout.write(`rendered docs/images/${diagram.id}-${lang}.png (${size.w}x${size.h})\n`);
     }
   }
 }

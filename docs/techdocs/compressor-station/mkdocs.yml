@@ -1,5 +1,7 @@
 site_name: Compressor Station
 theme:
   name: material
+plugins:
+  - techdocs-core
 nav:
   - Overview: index.md

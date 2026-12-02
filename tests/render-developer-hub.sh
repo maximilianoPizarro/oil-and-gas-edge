@@ -104,10 +104,20 @@ test -n "$refs"
 for e in $refs; do
   test -f "$root_dir/$e/mkdocs.yml" || { echo "no mkdocs.yml for $e" >&2; exit 1; }
   test -f "$root_dir/$e/docs/index.md" || { echo "no docs/index.md for $e" >&2; exit 1; }
-  # The Hub image has mkdocs and material but not techdocs-core, so naming
-  # that plugin fails the build inside the Hub.
-  if grep -q 'techdocs-core' "$root_dir/$e/mkdocs.yml"; then
-    echo "$e names techdocs-core, which the Hub image does not have" >&2
+  # techdocs-core is what gives a page the Backstage chrome - the nav, the
+  # admonition styling, the heading anchors - instead of a bare Material
+  # site sitting inside a frame.
+  #
+  # This assertion used to require the opposite. The belief was that the Hub
+  # image shipped mkdocs and material but not techdocs-core, and it was
+  # wrong: the image carries a virtualenv at /opt/techdocs-venv whose mkdocs
+  # registers techdocs-core as an entry point, and a build inside the
+  # running pod with `plugins: [techdocs-core]` produces a complete site.
+  # The wrong belief was written into tools/gen-techdocs.py, repeated in the
+  # chart comment, and then pinned here, so all seven sites rendered
+  # unthemed and the test guaranteed they stayed that way.
+  if ! grep -q 'techdocs-core' "$root_dir/$e/mkdocs.yml"; then
+    echo "$e does not name techdocs-core, so it renders without the Backstage theme" >&2
     exit 1
   fi
 done

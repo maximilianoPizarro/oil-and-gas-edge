@@ -5,9 +5,25 @@ an mkdocs.yml and a docs/ tree. Run from the repository root:
 
     python tools/gen-techdocs.py
 
-The Developer Hub image ships mkdocs and the material theme but not the
-techdocs-core plugin, so these configs use material directly. Adding
-`plugins: [techdocs-core]` would fail the build inside the Hub.
+The configs use techdocs-core, which is what gives a page the Backstage
+chrome - the nav, the admonition styling, the heading anchors - rather than
+a bare Material site dropped inside a frame.
+
+An earlier version of this file claimed the Hub image did not ship that
+plugin and that asking for it would fail the build. That was wrong, and it
+had quietly cost all seven sites their theme. The image carries a Python
+virtualenv at /opt/techdocs-venv whose mkdocs registers techdocs-core as an
+entry point, and a build inside the running pod with
+`plugins: [techdocs-core]` produces a complete site:
+
+    oc exec -n developer-hub deploy/developer-hub -- \
+      /opt/techdocs-venv/bin/python -c \
+      "from importlib.metadata import entry_points; \
+       print([e.name for e in entry_points(group='mkdocs.plugins')])"
+
+Run from the repository root:
+
+    python tools/gen-techdocs.py
 """
 
 import io
@@ -23,6 +39,8 @@ def write(entity, title, body):
         "site_name: {}\n"
         "theme:\n"
         "  name: material\n"
+        "plugins:\n"
+        "  - techdocs-core\n"
         "nav:\n"
         "  - Overview: index.md\n".format(title)
     )
@@ -75,8 +93,10 @@ repositories reachable from the guest.
 
 write("control-room", "Control Room Gateway", """# Control Room Gateway
 
-Ignition 8.3 Standard, a StatefulSet in the `ignition` namespace. It terminates
-the operator HMI and accepts Gateway Network connections from every field site.
+Ignition 8.3 Standard, a StatefulSet in the `ignition` namespace. It serves the
+Gateway web application and accepts Gateway Network connections from every field
+site. There is no Perspective project in this pattern, so live process data is
+read from Config / OPC UA / Devices rather than an operator screen.
 
 ## What it exposes
 
@@ -201,8 +221,8 @@ CD waits for the volume to go healthy, so no virtual machine is ever created.
 
 write("hmi-kiosk", "HMI Kiosk", """# HMI Kiosk
 
-A Firefox virtual machine in `oilgas-edge`, pointed at the control-room HMI. It
-is what a wall-mounted screen in a control room would be.
+A Firefox virtual machine in `oilgas-edge`, pointed at the control-room Gateway.
+It is what a wall-mounted screen in a control room would be.
 
 ## What it is not
 

@@ -1,8 +1,30 @@
 // Shared visual language for the oil-and-gas-edge documentation diagrams.
-// Every diagram is a 1280x720 stage rendered by a headless browser, so the
-// output is deterministic and the source of each figure stays reviewable.
+// Every diagram is a stage rendered by a headless browser, so the output is
+// deterministic and the source of each figure stays reviewable.
+//
+// The stage is 1280x720 unless a diagram asks for more room. A figure that
+// needs a bigger canvas declares `width` and/or `height` on its entry in the
+// DIAGRAMS array (diagrams.mjs); `stageSize()` resolves that entry and the
+// three places the size reaches -- the CSS, the SVG viewBox and the Chrome
+// window -- all follow from it. Coordinates stay absolute on whatever stage
+// the diagram declared.
 
+/** Default stage. Diagrams that declare no size of their own render at this. */
 export const STAGE = { w: 1280, h: 720 };
+
+/**
+ * Resolve the stage size for an entry in the DIAGRAMS array.
+ *
+ *   { id: 'product-map', key: 'productMap', build: productMap,
+ *     width: 1600, height: 1000 }
+ *
+ * Both fields are optional and independent, so a diagram can take extra width
+ * without extra height. An entry that declares neither renders on the default
+ * stage and is byte-identical to how it rendered before sizing was per-diagram.
+ */
+export function stageSize({ width, height } = {}) {
+  return { w: width ?? STAGE.w, h: height ?? STAGE.h };
+}
 
 export const COLOR = {
   bg: '#0e0e0e',
@@ -116,7 +138,12 @@ export function arrow({ d, label, lx, ly, dashed = false }) {
   };
 }
 
-export function stage({ title, subtitle, caption, logo, body, arrows = [] }) {
+/**
+ * Assemble a figure. `size` is the stage this diagram renders on, as resolved
+ * by `stageSize()`; it has to match the `size` handed to `css()` so that the
+ * SVG wire layer shares its coordinate space with the absolutely placed cards.
+ */
+export function stage({ title, subtitle, caption, logo, body, arrows = [], size = STAGE }) {
   const paths = arrows.map((a) => a.path).join('\n');
   const labels = arrows.map((a) => a.label).join('\n');
   return html`
@@ -129,7 +156,7 @@ export function stage({ title, subtitle, caption, logo, body, arrows = [] }) {
         </div>
         <img class="brand" src="${esc(logo)}" alt="" />
       </div>
-      <svg class="wires" viewBox="0 0 ${STAGE.w} ${STAGE.h}">
+      <svg class="wires" viewBox="0 0 ${size.w} ${size.h}">
         <defs>
           <marker id="head" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M 0 1 L 11 6 L 0 11 z" fill="${COLOR.gold}" />
@@ -143,11 +170,17 @@ export function stage({ title, subtitle, caption, logo, body, arrows = [] }) {
     </div>`;
 }
 
-export function css(fontFaces) {
+/**
+ * Page stylesheet. `size` is the stage from `stageSize()`; pass the same one
+ * to `stage()`. Only the page, stage and wire-layer boxes scale with it --
+ * type, cards and spacing are fixed, so a bigger stage means more room rather
+ * than bigger furniture, and figures of different sizes still look like a set.
+ */
+export function css(fontFaces, size = STAGE) {
   return `
 ${fontFaces}
 * { margin: 0; padding: 0; box-sizing: border-box; }
-html, body { width: ${STAGE.w}px; height: ${STAGE.h}px; overflow: hidden; }
+html, body { width: ${size.w}px; height: ${size.h}px; overflow: hidden; }
 body {
   background: ${COLOR.bgEdge};
   font-family: "Red Hat Text", sans-serif;
@@ -156,8 +189,8 @@ body {
 }
 .stage {
   position: relative;
-  width: ${STAGE.w}px;
-  height: ${STAGE.h}px;
+  width: ${size.w}px;
+  height: ${size.h}px;
   background:
     radial-gradient(130% 95% at 50% 0%, #161616 0%, ${COLOR.bg} 48%, ${COLOR.bgEdge} 100%);
   overflow: hidden;
@@ -171,7 +204,7 @@ body {
 .brand { height: 42px; width: auto; }
 
 /* connectors */
-.wires { position: absolute; inset: 0; width: ${STAGE.w}px; height: ${STAGE.h}px; }
+.wires { position: absolute; inset: 0; width: ${size.w}px; height: ${size.h}px; }
 .flow { fill: none; stroke: ${COLOR.gold}; stroke-width: 5; stroke-linecap: round; }
 .flow.dashed { stroke-dasharray: 11 9; stroke-width: 4; }
 .edge-label {

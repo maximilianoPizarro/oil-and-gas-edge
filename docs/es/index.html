@@ -150,6 +150,7 @@
   <div class="nav-links">
     <a href="#overview">Resumen</a>
     <a href="#architecture">Arquitectura</a>
+    <a href="#products">Productos</a>
     <a href="#applications">Aplicaciones</a>
     <a href="#gateway-network">Gateway Network</a>
     <a href="#certificates">Certificados</a>
@@ -343,6 +344,37 @@ charts/hub/telemetry/              # Istio Telemetry + dashboard de Grafana
 charts/hub/device-edge/            # VMs de campo, cloud-init de MicroShift, kiosco
 values-secret.yaml.template
 docs/sizing.md</code></pre>
+  </section>
+
+  <section id="products">
+    <h2>Todos los productos del patrón</h2>
+    <p>
+      La <a href="#architecture">figura de arquitectura</a> es la forma: quién le habla a quién, y por
+      dónde. Esta es el inventario. Todos los productos que el patrón usa, agrupados por la función que
+      cumplen acá, y etiquetados con el rol o el número que tienen en este clúster, no con el de su
+      ficha técnica.
+    </p>
+    <figure>
+      <img src="../images/product-map-es.png" alt="Veintidós productos en siete planos rotulados. Cada placa lleva el logo oficial del producto, su nombre y qué hace en este clúster. Los planos son plataforma, aplicación, acceso e identidad, secretos, observabilidad, experiencia del desarrollador y automatización. La automatización está dibujada aparte, en dorado, con el único producto que el patrón no instala." />
+      <figcaption>Veintidós productos en siete planos. Ansible Automation Platform es el único que no está instalado aquí; el patrón le deja el enganche listo. La mayor parte del resto llega con el template del clúster hub, y el patrón la reutiliza donde está en vez de instalar una segunda copia.</figcaption>
+    </figure>
+    <p>
+      Ansible Automation Platform es la única entrada que no está corriendo. Está dibujada como el plano
+      adyacente de día 2 y no como un componente, porque eso es lo que es acá: la costura es Kafka, y nada
+      del patrón tiene que cambiar para hacerle lugar. <a href="#architecture">Dónde encaja Ansible
+      Automation Platform</a> recorre el caso del indicador de fuga de punta a punta.
+    </p>
+    <p>
+      Cada logo es oficial, y la regla es sencilla: el logo oficial que de verdad identifica al
+      componente. Ocho salen de <code>spec.icon</code> en el ClusterServiceVersion del operador
+      instalado; el resto, de los iconos de tecnología que publica Red Hat o del proyecto upstream.
+      Para cert-manager y External Secrets el icono del operador es el logo corporativo de Red Hat a
+      secas — byte a byte el mismo en los dos — así que se usa el del proyecto, porque dos placas con
+      el mismo sombrero no identifican nada. La etiqueta <em>comunidad</em> en Grafana y HashiCorp
+      Vault marca el proyecto, no el logo: esos dos no son productos de Red Hat. Cada archivo está
+      acreditado, con el operador o el repositorio upstream del que salió, en
+      <a href="https://github.com/maximilianoPizarro/oil-and-gas-edge/blob/main/docs/images/ATTRIBUTION.md">docs/images/ATTRIBUTION.md</a>.
+    </p>
   </section>
 
   <section id="applications">

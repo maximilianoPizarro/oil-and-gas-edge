@@ -1,5 +1,7 @@
 site_name: Control Room Gateway
 theme:
   name: material
+plugins:
+  - techdocs-core
 nav:
   - Overview: index.md

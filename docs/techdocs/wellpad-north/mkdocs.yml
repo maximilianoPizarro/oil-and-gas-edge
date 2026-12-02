@@ -1,5 +1,7 @@
 site_name: Well Pad North
 theme:
   name: material
+plugins:
+  - techdocs-core
 nav:
   - Overview: index.md

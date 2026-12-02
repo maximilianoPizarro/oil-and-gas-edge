@@ -2,9 +2,10 @@
 //
 // Layout geometry is shared between languages; only the strings change, so the
 // English and Spanish figures stay pixel-comparable. Coordinates are absolute
-// on the 1280x720 stage defined in theme.mjs.
+// on the stage, which is the 1280x720 default from theme.mjs unless the entry
+// in DIAGRAMS declares a `width` / `height` of its own.
 
-import { arrow, card, glyph, panel, pill, text, wideCard } from './theme.mjs';
+import { COLOR, arrow, card, glyph, panel, pill, text, wideCard } from './theme.mjs';
 
 /* ------------------------------------------------------------------ *
  * 1. Pattern architecture
@@ -244,6 +245,208 @@ function dataFlow(A, t) {
 }
 
 /* ------------------------------------------------------------------ *
+ * 5. Extended product map
+ * ------------------------------------------------------------------ */
+
+// Twenty-two products at the type size the other figures use need more room
+// than 1280x720, so this one declares a bigger stage. Only the stage grows:
+// the cards, the type and the spacing are the shared ones, so the map still
+// reads as part of the set rather than a blown-up version of it.
+const MAP = {
+  width: 1360,
+  height: 1060,
+  colX: [28, 470, 912],
+  panelW: 420,
+  cardW: 388,
+  cardH: 90,
+  pitch: 100, // card height plus the gap below it
+  headInset: 22, // panel top to the first card
+  footInset: 16, // last card to the panel bottom
+  top: 112, // first panel, clear of the header
+  colGap: 22, // between stacked panels in a column
+};
+
+/** Height of a group panel holding `n` cards, plus any room for a footnote. */
+const groupH = (n, extra = 0) =>
+  MAP.headInset + n * MAP.pitch - (MAP.pitch - MAP.cardH) + MAP.footInset + extra;
+
+/**
+ * One column of the map: labelled group panels stacked top to bottom, each
+ * holding one card per product. Marks that are dark-on-transparent or carry a
+ * baked-in white background go on a white tile; the rest ship their own.
+ */
+function mapColumn(A, col, groups) {
+  const x = MAP.colX[col];
+  const out = [];
+  let y = MAP.top;
+  for (const g of groups) {
+    const h = groupH(g.items.length, g.extraH ?? 0);
+    // A group may run its cards wider than the column default. Only one does:
+    // "Red Hat Ansible Automation Platform" is the longest name in the figure
+    // and at the standard width its chip overflowed and was cut off by
+    // .card { overflow: hidden }, which reads as a typo rather than a layout
+    // problem. That group is alone in its panel, so it can spend the margin.
+    const inset = g.inset ?? 16;
+    const cardW = g.cardW ?? MAP.cardW;
+    out.push(panel({ x, y, w: MAP.panelW, h, label: g.label, accent: g.accent }));
+    g.items.forEach((item, i) =>
+      out.push(
+        wideCard({
+          x: x + inset,
+          y: y + MAP.headInset + i * MAP.pitch,
+          w: cardW,
+          h: MAP.cardH,
+          icon: A(item.icon),
+          // A white tile adds 9px of padding on each side, so the tiled marks
+          // are set 18px smaller. Every icon box then measures the same and
+          // the name chips line up down the column.
+          iconSize: item.iconSize ?? (item.tile ? 38 : 56),
+          tile: Boolean(item.tile),
+          name: item.name,
+          role: item.role,
+        }),
+      ),
+    );
+    if (g.note) {
+      out.push(
+        text({
+          x: x + inset + 2,
+          y: y + MAP.headInset + g.items.length * MAP.pitch + 2,
+          w: cardW - 6,
+          value: g.note,
+          cls: 'small',
+        }),
+      );
+    }
+    y += h + MAP.colGap;
+  }
+  return out.join('\n');
+}
+
+function productMap(A, t) {
+  return {
+    title: t.title,
+    subtitle: t.subtitle,
+    caption: t.caption,
+    arrows: [],
+    body: [
+      mapColumn(A, 0, [
+        {
+          label: t.gPlatform,
+          items: [
+            { icon: 'openshift.svg', name: 'Red Hat OpenShift', role: t.rOpenshift },
+            {
+              icon: 'openshift-gitops.png',
+                            name: 'Red Hat OpenShift GitOps',
+              role: t.rGitops,
+            },
+            {
+              icon: 'validated-patterns.png',
+              tile: true,
+              name: 'Validated Patterns Operator',
+              role: t.rPatterns,
+            },
+            {
+              icon: 'openshift-virtualization.svg',
+              name: 'Red Hat OpenShift Virtualization',
+              role: t.rVirt,
+            },
+            { icon: 'rhel.svg', name: 'Red Hat Enterprise Linux', role: t.rRhel },
+            { icon: 'device-edge.svg', name: 'Red Hat Device Edge', role: t.rDeviceEdge },
+          ],
+        },
+        {
+          label: t.gSecrets,
+          items: [
+            { icon: 'vault.svg', name: 'HashiCorp Vault', role: t.rVault },
+            { icon: 'external-secrets.png', name: 'External Secrets Operator', role: t.rEso },
+          ],
+        },
+      ]),
+      mapColumn(A, 1, [
+        {
+          label: t.gApplication,
+          items: [
+            { icon: 'ignition.svg', name: 'Ignition 8.3', role: t.rIgnition },
+            {
+              icon: 'streams-for-apache-kafka.svg',
+              name: 'Streams for Apache Kafka',
+              role: t.rKafka,
+            },
+            {
+              icon: 'streams-for-apache-kafka.svg',
+              name: 'Streams for Apache Kafka Console',
+              role: t.rKafkaConsole,
+            },
+          ],
+        },
+        {
+          label: t.gAccess,
+          items: [
+            { icon: 'connectivity-link.png', name: 'Red Hat Connectivity Link', role: t.rLink },
+            { icon: 'keycloak-operator.png', name: 'Red Hat build of Keycloak', role: t.rKeycloak },
+            { icon: 'cert-manager.png', name: 'cert-manager Operator', role: t.rCertManager },
+          ],
+        },
+        {
+          label: t.gDevex,
+          items: [{ icon: 'developer-hub.png', name: 'Red Hat Developer Hub', role: t.rRhdh }],
+        },
+      ]),
+      mapColumn(A, 2, [
+        {
+          label: t.gObservability,
+          items: [
+            {
+              icon: 'openshift-service-mesh.svg',
+              name: 'Red Hat OpenShift Service Mesh 3',
+              role: t.rMesh,
+            },
+            { icon: 'kiali.svg', tile: true, name: 'Kiali', role: t.rKiali },
+            {
+              icon: 'opentelemetry.png',
+                            name: 'Red Hat build of OpenTelemetry',
+              role: t.rOtel,
+            },
+            { icon: 'tempo.png', name: 'Tempo Operator', role: t.rTempo },
+            {
+              icon: 'cluster-observability.svg',
+              name: 'Cluster Observability Operator',
+              role: t.rCoo,
+            },
+            { icon: 'grafana.svg', name: 'Grafana', role: t.rGrafana },
+          ],
+        },
+        {
+          // Not a running component here, so it gets the gold border of the
+          // plane above the pattern rather than a card among the installed.
+          label: t.gAutomation,
+          accent: COLOR.gold,
+          // Sized per language. The note wraps to four lines in Spanish and
+          // three in English, and a single shared value left about 45px of
+          // empty panel in the English render - in the bottom-right corner,
+          // which is the last place a reader's eye lands.
+          extraH: t.ansibleNoteH,
+          note: t.ansibleNote,
+          // Widest name in the figure, so this card takes the panel margin
+          // and a slightly smaller mark to fit it without clipping.
+          inset: 8,
+          cardW: 404,
+          items: [
+            {
+              icon: 'ansible-automation-platform.svg',
+              iconSize: 48,
+              name: 'Red Hat Ansible Automation Platform',
+              role: t.rAap,
+            },
+          ],
+        },
+      ]),
+    ].join('\n'),
+  };
+}
+
+/* ------------------------------------------------------------------ *
  * Strings
  * ------------------------------------------------------------------ */
 
@@ -300,6 +503,44 @@ export const STRINGS = {
       caption:
         'The stock Ignition image has no Kafka module, so device-events is the bridge that stores every sample.',
     },
+    productMap: {
+      title: 'Oil and Gas Edge — product map',
+      subtitle: 'Every product the pattern runs, grouped by the job it does here',
+      gPlatform: 'Platform',
+      gApplication: 'Application',
+      gAccess: 'Access and identity',
+      gSecrets: 'Secrets',
+      gObservability: 'Observability',
+      gDevex: 'Developer experience',
+      gAutomation: 'Automation · adjacent plane',
+      rOpenshift: 'the hub cluster',
+      rGitops: 'Argo CD · 18 applications',
+      rPatterns: 'owns the pattern itself',
+      rVirt: 'four VMs · sites and kiosk',
+      rRhel: 'guest OS on every VM',
+      rDeviceEdge: 'MicroShift · Ignition Edge',
+      rIgnition: 'control room · 3 simulators',
+      rKafka: 'four topics',
+      rKafkaConsole: 'the topic browser',
+      rLink: 'Gateway API · the public door',
+      rKeycloak: 'realm oilgas',
+      rCertManager: 'GAN and device certificates',
+      rVault: 'community · secret backend',
+      rEso: 'projects Vault into Secrets',
+      rMesh: 'Istio ambient · one waypoint',
+      rKiali: 'the mesh graph',
+      rOtel: 'the collector',
+      rTempo: 'multi-tenant traces',
+      rCoo: 'the console Observe plugins',
+      rGrafana: 'community · anonymous read',
+      rRhdh: 'catalog and TechDocs',
+      rAap: 'day 2 · not installed here',
+      ansibleNoteH: 80,
+      ansibleNote:
+        'The seam is Kafka: an Event-Driven Ansible rulebook subscribes to oilgas.devices.<site>, and every field VM is already a real host with a known login. Nothing here has to change to make room.',
+      caption:
+        'Twenty-two products across seven planes. Ansible Automation Platform is the one not installed here; the pattern keeps its seam open.',
+    },
   },
   es: {
     architecture: {
@@ -354,6 +595,44 @@ export const STRINGS = {
       caption:
         'La imagen estándar de Ignition no trae módulo de Kafka, así que device-events es el puente que almacena cada muestra.',
     },
+    productMap: {
+      title: 'Oil and Gas Edge — mapa de productos',
+      subtitle: 'Todos los productos que el patrón usa, agrupados por la función que cumplen aquí',
+      gPlatform: 'Plataforma',
+      gApplication: 'Aplicación',
+      gAccess: 'Acceso e identidad',
+      gSecrets: 'Secretos',
+      gObservability: 'Observabilidad',
+      gDevex: 'Experiencia del desarrollador',
+      gAutomation: 'Automatización · plano adyacente',
+      rOpenshift: 'el clúster hub',
+      rGitops: 'Argo CD · 18 aplicaciones',
+      rPatterns: 'es dueño del patrón',
+      rVirt: 'cuatro VMs · sitios y kiosco',
+      rRhel: 'el SO guest de cada VM',
+      rDeviceEdge: 'MicroShift · Ignition Edge',
+      rIgnition: 'sala de control · 3 simuladores',
+      rKafka: 'cuatro tópicos',
+      rKafkaConsole: 'el explorador de tópicos',
+      rLink: 'Gateway API · la puerta pública',
+      rKeycloak: 'realm oilgas',
+      rCertManager: 'certificados GAN y de dispositivo',
+      rVault: 'comunidad · backend de secretos',
+      rEso: 'proyecta Vault en Secrets',
+      rMesh: 'Istio ambient · un waypoint',
+      rKiali: 'el grafo de la malla',
+      rOtel: 'el collector',
+      rTempo: 'trazas multi-tenant',
+      rCoo: 'los plugins Observe de la consola',
+      rGrafana: 'comunidad · lectura anónima',
+      rRhdh: 'catálogo y TechDocs',
+      rAap: 'día 2 · no está instalado aquí',
+      ansibleNoteH: 80,
+      ansibleNote:
+        'El enganche es Kafka: un rulebook de Event-Driven Ansible se suscribe a oilgas.devices.<sitio>, y cada VM de campo ya es un host real con un login conocido. Nada de lo que está aquí cambia para darle lugar.',
+      caption:
+        'Veintidós productos en siete planos. Ansible Automation Platform es el único que no está instalado aquí; el patrón le deja el enganche listo.',
+    },
   },
 };
 
@@ -362,4 +641,5 @@ export const DIAGRAMS = [
   { id: 'gateway-network', key: 'gatewayNetwork', build: gatewayNetwork },
   { id: 'certificate-planes', key: 'certificatePlanes', build: certificatePlanes },
   { id: 'data-flow', key: 'dataFlow', build: dataFlow },
+  { id: 'product-map', key: 'productMap', build: productMap, width: MAP.width, height: MAP.height },
 ];
