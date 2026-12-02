@@ -69,7 +69,13 @@ if printf '%s\n' "$plug" | grep -q 'internal_url: "http://tempo-oilgas-gateway';
   exit 1
 fi
 # Both reads go to service-serving certificates, so both need the bundle.
-test "$(printf '%s\n' "$plug" | grep -c 'service-ca.crt')" -eq 3
+# Two: the Thanos read keeps its ca_file, and the collector exports with
+# one. The Tempo read has none, because Kiali deprecated and ignores it
+# there and warns about it in its own log.
+test "$(printf '%s\n' "$plug" | grep -c 'service-ca.crt')" -eq 2
+# Kiali's own probe always 404s through the gateway, and a failed probe
+# makes it report tracing unavailable and show nothing.
+printf '%s\n' "$plug" | grep -q 'health_check_url'
 # An unset path renders an empty ca_file, which Kiali accepts in silence and
 # then fails every read against.
 # The version probe asks Tempo for a path the gateway does not expose after

@@ -43,7 +43,18 @@ spec:
       auth:
         type: bearer
         use_kiali_token: true
-        ca_file: {{ .Values.monitoring.serviceCAPath | quote }}
+      # No ca_file here: Kiali deprecated it for tracing, logs that it is
+      # ignored, and points at the kiali-cabundle ConfigMap instead. The
+      # gateway's service-serving certificate already validates against the
+      # trust store in the Kiali image, so there is nothing left to set.
+      #
+      # Liveness is checked against the gateway root, which answers 200.
+      # Kiali's own probe asks Tempo for a status path the gateway does not
+      # expose once it has stripped the tenant prefix, so it always 404s and
+      # Kiali then reports tracing as unavailable and shows nothing. This
+      # proves the tracing service is reachable, not that the tenant holds
+      # data; the queries themselves use the tenant path in internal_url.
+      health_check_url: {{ printf "https://tempo-%s-gateway.%s.svc.cluster.local:8080/" .Values.tempo.name .Values.namespace | quote }}
       # The version probe asks for /api/status/buildinfo. The gateway strips
       # the tenant prefix before forwarding, and Tempo serves that path at
       # /status/buildinfo, so the probe 404s — and a failed probe makes
