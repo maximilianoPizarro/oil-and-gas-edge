@@ -80,7 +80,12 @@ monitoring:
   # Port 9091 is the cluster-wide Thanos endpoint. Port 9092 is namespace
   # scoped and needs a namespace parameter Kiali does not send.
   thanosURL: https://thanos-querier.openshift-monitoring.svc.cluster.local:9091
-  kialiServiceAccount: kiali
+  # The name the Kiali operator actually gives the account, which is not the
+  # name of the Kiali CR. Bind the monitoring role to the wrong one and
+  # Kiali gets 403 from Thanos, the graph fails to load, and the only sign
+  # is "Error getting Prometheus version: client error: 403" in its log.
+  # scripts/preflight.sh compares this against the running pod.
+  kialiServiceAccount: kiali-service-account
   # Service CA bundle, projected into every pod. Validates the serving
   # certificates of both the Thanos querier and the Tempo gateway. Left
   # empty this renders an empty ca_file, which Kiali accepts in silence and

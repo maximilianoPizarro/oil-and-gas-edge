@@ -205,6 +205,28 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# 4b. Kiali reads metrics as its own service account
+#
+# The operator names that account after itself, not after the Kiali CR, so a
+# role bound to the wrong name leaves Kiali with 403 from Thanos. The graph
+# then fails to load and the only sign is one line in Kiali's own log.
+# ---------------------------------------------------------------------------
+head2 "Kiali service account"
+kiali_pod=$(oc get pods -n istio-system --no-headers 2>/dev/null | awk '/^kiali-/ {print $1; exit}')
+if [ -z "${kiali_pod}" ]; then
+  amber "no Kiali pod in istio-system yet"
+else
+  live_sa=$(oc get pod -n istio-system "${kiali_pod}" -o jsonpath='{.spec.serviceAccountName}' 2>/dev/null)
+  want_sa=$(awk '/^  kialiServiceAccount:/ {print $2; exit}' "${repo_root}/charts/hub/tracing/values.yaml")
+  if [ "${live_sa}" = "${want_sa}" ]; then
+    green "tracing kialiServiceAccount matches the running pod (${live_sa})"
+  else
+    red "tracing kialiServiceAccount is ${want_sa:-unset}, but Kiali runs as ${live_sa}"
+    note "the monitoring and Tempo tenant roles are bound to an account Kiali never uses"
+  fi
+fi
+
+# ---------------------------------------------------------------------------
 # 5. CRDs the charts depend on
 # ---------------------------------------------------------------------------
 head2 "Required CRDs"
