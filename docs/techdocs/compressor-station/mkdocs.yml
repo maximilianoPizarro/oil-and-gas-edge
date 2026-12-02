@@ -1,0 +1,5 @@
+site_name: Compressor Station
+theme:
+  name: material
+nav:
+  - Overview: index.md

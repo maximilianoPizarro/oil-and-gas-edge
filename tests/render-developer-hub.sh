@@ -79,4 +79,30 @@ if helm template developer-hub "$chart" --namespace developer-hub >/dev/null 2>&
   echo "empty keycloak.issuerURL must fail the render" >&2
   exit 1
 fi
+# TechDocs. Every entity that carries the annotation must have a matching
+# mkdocs site in the repository, or the Docs tab reports the documentation
+# as missing rather than simply absent.
+root_dir="$root/docs/techdocs"
+refs=$(printf '%s\n' "$out" | grep -o 'docs/techdocs/[a-z0-9-]*"' | tr -d '"' | awk -F/ '{print $3}' | sort -u)
+test -n "$refs"
+for e in $refs; do
+  test -f "$root_dir/$e/mkdocs.yml" || { echo "no mkdocs.yml for $e" >&2; exit 1; }
+  test -f "$root_dir/$e/docs/index.md" || { echo "no docs/index.md for $e" >&2; exit 1; }
+  # The Hub image has mkdocs and material but not techdocs-core, so naming
+  # that plugin fails the build inside the Hub.
+  if grep -q 'techdocs-core' "$root_dir/$e/mkdocs.yml"; then
+    echo "$e names techdocs-core, which the Hub image does not have" >&2
+    exit 1
+  fi
+done
+printf '%s
+' "$out" | grep -q 'builder: local'
+
+# The Kafka cluster and its topics are Strimzi custom resources: the plugin
+# resolves them to nothing unless both the config and the RBAC name them.
+printf '%s
+' "$out" | grep -q 'plural: kafkas'
+printf '%s
+' "$out" | grep -q 'apiGroups: \[kafka.strimzi.io\]'
+
 echo "render-developer-hub: ok"

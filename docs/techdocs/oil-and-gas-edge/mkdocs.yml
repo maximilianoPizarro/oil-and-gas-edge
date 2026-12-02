@@ -1,0 +1,5 @@
+site_name: Oil and Gas Edge
+theme:
+  name: material
+nav:
+  - Overview: index.md

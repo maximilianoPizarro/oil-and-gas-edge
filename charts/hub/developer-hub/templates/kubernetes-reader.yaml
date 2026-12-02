@@ -67,6 +67,12 @@ rules:
   - apiGroups: [kubevirt.io]
     resources: [virtualmachines, virtualmachineinstances]
     verbs: [get, list, watch]
+  # The Kafka cluster and its topics are Strimzi custom resources, so the
+  # Kubernetes tab resolves them to nothing without this, while still
+  # listing the broker pods that happen to carry the same label.
+  - apiGroups: [kafka.strimzi.io]
+    resources: [kafkas, kafkatopics, kafkanodepools]
+    verbs: [get, list, watch]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

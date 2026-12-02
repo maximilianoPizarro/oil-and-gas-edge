@@ -22,6 +22,15 @@ kubernetes:
   clusterName: oilgas-hub
   serviceAccount: developer-hub-k8s-reader
 
+# Where the Hub fetches entity documentation from. A url: reference, not
+# dir:. — the catalog is mounted from a ConfigMap, and a ConfigMap key cannot
+# contain a slash, so there is no per-entity directory beside the catalog file
+# for a relative reference to resolve against.
+techdocs:
+  repoURL: https://github.com/maximilianoPizarro/oil-and-gas-edge
+  branch: main
+  path: docs/techdocs
+
 catalog:
   domain: oil-and-gas
   system: oil-and-gas-edge

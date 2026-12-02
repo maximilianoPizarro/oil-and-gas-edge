@@ -76,7 +76,27 @@ data:
                 - group: kubevirt.io
                   apiVersion: v1
                   plural: virtualmachines
+                # The Kafka cluster is a Strimzi custom resource. Without
+                # these the Kubernetes tab on that entity shows the broker
+                # pods but never the cluster or its topics.
+                - group: kafka.strimzi.io
+                  apiVersion: v1beta2
+                  plural: kafkas
+                - group: kafka.strimzi.io
+                  apiVersion: v1beta2
+                  plural: kafkatopics
     {{- end }}
+    techdocs:
+      # Built inside the Hub, on demand, and cached on local disk. The image
+      # ships mkdocs and the material theme, which is why the generated
+      # mkdocs.yml files use material directly: techdocs-core is not
+      # installed, and naming it as a plugin fails the build.
+      builder: local
+      generator:
+        runIn: local
+      publisher:
+        type: local
+
     permission:
       # Every authenticated realm user sees the whole architecture. There is
       # nothing to write from the Hub in this pattern.

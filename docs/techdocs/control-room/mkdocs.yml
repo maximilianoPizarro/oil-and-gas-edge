@@ -1,0 +1,5 @@
+site_name: Control Room Gateway
+theme:
+  name: material
+nav:
+  - Overview: index.md

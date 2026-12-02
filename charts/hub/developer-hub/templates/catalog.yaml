@@ -53,6 +53,8 @@ data:
       name: {{ $sys }}
       title: Oil and Gas Edge
       description: Control-room Ignition Gateway on the hub, field sites on Red Hat Device Edge, events in Kafka, access through Connectivity Link
+      annotations:
+        {{- include "developer-hub.techdocs" (dict "root" $ "name" $sys) | nindent 8 }}
       links:
         - url: {{ $v.links.ignition | quote }}
           title: Ignition HMI
@@ -72,6 +74,7 @@ data:
       title: Control Room Gateway
       description: Ignition 8.3 Gateway on the hub. Terminates the HMI and accepts Gateway Network connections from every field site.
       annotations:
+        {{- include "developer-hub.techdocs" (dict "root" $ "name" "control-room") | nindent 8 }}
         # A label selector, not kubernetes-id. Nothing in this pattern
         # sets a backstage.io/kubernetes-id label on anything, so the id
         # form matches zero resources and every Kubernetes and Topology
@@ -106,6 +109,7 @@ data:
       title: Device Events Bridge
       description: Publishes device events onto the Kafka topics that back the dashboards.
       annotations:
+        {{- include "developer-hub.techdocs" (dict "root" $ "name" "device-events") | nindent 8 }}
         backstage.io/kubernetes-label-selector: app.kubernetes.io/name=device-events
         backstage.io/kubernetes-namespace: oilgas
       tags:
@@ -128,6 +132,7 @@ data:
       title: {{ .title | quote }}
       description: {{ .description | quote }}
       annotations:
+        {{- include "developer-hub.techdocs" (dict "root" $ "name" .name) | nindent 8 }}
         backstage.io/kubernetes-label-selector: oilgas.validatedpatterns.io/site={{ .name }}
         backstage.io/kubernetes-namespace: oilgas-edge
       tags:
@@ -152,6 +157,7 @@ data:
       title: HMI Kiosk
       description: Firefox kiosk virtual machine. It opens the control-room HMI and nothing else - no Ignition, and no Gateway Network connection.
       annotations:
+        {{- include "developer-hub.techdocs" (dict "root" $ "name" "hmi-kiosk") | nindent 8 }}
         backstage.io/kubernetes-label-selector: oilgas.validatedpatterns.io/role=kiosk
         backstage.io/kubernetes-namespace: oilgas-edge
       tags:

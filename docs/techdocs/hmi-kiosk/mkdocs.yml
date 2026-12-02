@@ -1,0 +1,5 @@
+site_name: HMI Kiosk
+theme:
+  name: material
+nav:
+  - Overview: index.md
