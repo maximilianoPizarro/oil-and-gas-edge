@@ -23,7 +23,7 @@ spec:
       auth:
         type: bearer
         use_kiali_token: true
-        ca_file: /var/run/secrets/kubernetes.io/serviceaccount/service-ca.crt
+        ca_file: {{ .Values.monitoring.serviceCAPath | quote }}
       thanos_proxy:
         enabled: true
     {{- end }}
@@ -34,10 +34,16 @@ spec:
       # A multi-tenant Tempo has no plain tempo-<name> Service: the operator
       # replaces it with a gateway that authenticates reads and scopes them
       # by tenant in the path. Querying the old name just times out.
-      internal_url: {{ printf "http://tempo-%s-gateway.%s.svc.cluster.local:8080/api/traces/v1/%s" .Values.tempo.name .Values.namespace .Values.tempo.multitenancy.tenantName | quote }}
+      # https, not http. In openshift mode the gateway serves TLS on its
+      # public port, so a plain http query is reset and Kiali only reports
+      # "Error 400 getting status", with nothing to suggest the scheme is
+      # what is wrong. The certificate is a service-serving one, so the
+      # service CA bundle every pod already carries is what validates it.
+      internal_url: {{ printf "https://tempo-%s-gateway.%s.svc.cluster.local:8080/api/traces/v1/%s" .Values.tempo.name .Values.namespace .Values.tempo.multitenancy.tenantName | quote }}
       auth:
         type: bearer
         use_kiali_token: true
+        ca_file: {{ .Values.monitoring.serviceCAPath | quote }}
       {{- else }}
       internal_url: http://{{ .Values.tempo.service }}:{{ .Values.tempo.queryPort }}
       {{- end }}

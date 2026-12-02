@@ -45,4 +45,7 @@ grafana:
 tracing:
   enabled: true
   providerName: otel-tracing
-  randomSamplingPercentage: 1
+  # Every request. At the single-digit default a demo cluster, which serves
+  # a handful of requests an hour, produces no spans at all and the Kiali
+  # traces view stays empty with nothing actually broken.
+  randomSamplingPercentage: 100

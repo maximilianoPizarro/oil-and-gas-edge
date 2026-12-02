@@ -81,6 +81,11 @@ monitoring:
   # scoped and needs a namespace parameter Kiali does not send.
   thanosURL: https://thanos-querier.openshift-monitoring.svc.cluster.local:9091
   kialiServiceAccount: kiali
+  # Service CA bundle, projected into every pod. Validates the serving
+  # certificates of both the Thanos querier and the Tempo gateway. Left
+  # empty this renders an empty ca_file, which Kiali accepts in silence and
+  # then fails every read against.
+  serviceCAPath: /var/run/secrets/kubernetes.io/serviceaccount/service-ca.crt
   # Namespaces whose proxies should be scraped, so both ends of every edge
   # in the graph have data. A PodMonitor only selects its own namespace.
   meshNamespaces:

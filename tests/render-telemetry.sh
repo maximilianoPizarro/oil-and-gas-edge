@@ -53,4 +53,11 @@ for l in body:
         break
 json.loads('\n'.join(out))
 " <<<"$out"
+# A single-digit sample rate yields no spans at all on a cluster that serves
+# a handful of requests an hour, and the Kiali traces view then looks broken
+# when nothing is.
+rate=$(printf '%s\n' "$out" | grep -o 'randomSamplingPercentage: [0-9]*' | awk '{print $2}' | head -1)
+test -n "$rate"
+test "$rate" -ge 50
+
 echo "render-telemetry: ok"

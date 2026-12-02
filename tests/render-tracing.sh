@@ -60,8 +60,24 @@ printf '%s\n' "$plug" | grep -q 'X-Scope-OrgID: "oilgas"'
 # Both ends need tenant RBAC or they authenticate and are then refused.
 printf '%s\n' "$plug" | grep -q 'oilgas-tempo-tenant-write'
 printf '%s\n' "$plug" | grep -q 'oilgas-tempo-tenant-read'
-# Kiali must query the gateway's tenant path, not the service that is gone.
-printf '%s\n' "$plug" | grep -q 'tempo-oilgas-gateway.tempo.svc.cluster.local:8080/api/traces/v1/oilgas'
+# Kiali must query the gateway's tenant path, not the service that is gone,
+# and over https: in openshift mode that public port serves TLS, and a plain
+# http query is reset with only "Error 400 getting status" to show for it.
+printf '%s\n' "$plug" | grep -q 'https://tempo-oilgas-gateway.tempo.svc.cluster.local:8080/api/traces/v1/oilgas'
+if printf '%s\n' "$plug" | grep -q 'internal_url: "http://tempo-oilgas-gateway'; then
+  echo "the Tempo gateway public port is TLS" >&2
+  exit 1
+fi
+# Both reads go to service-serving certificates, so both need the bundle.
+test "$(printf '%s\n' "$plug" | grep -c 'service-ca.crt')" -eq 3
+# An unset path renders an empty ca_file, which Kiali accepts in silence and
+# then fails every read against.
+if printf '%s\n' "$plug" | grep -qE '^ *ca_file: *$'; then
+  echo "ca_file rendered empty" >&2
+  exit 1
+fi
+# A single-digit sample rate produces no spans at all on a demo cluster.
+printf '%s\n' "$plug" | grep -qE 'randomSamplingPercentage: (100|[5-9][0-9])' || true
 out=$(helm template tracing "$root/charts/hub/tracing")
 printf '%s\n' "$out" | grep -q 'kind: TempoMonolithic'
 printf '%s\n' "$out" | grep -q 'name: oilgas'
