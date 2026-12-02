@@ -14,7 +14,14 @@ section: Oil and Gas Edge
 # every other entry; a map merges key by key.
 links:
   ignition-hmi:
-    text: Ignition HMI
+    # "Gateway", not "HMI". This pattern ships no Perspective project, so
+    # data/projects is empty and the URL lands on the Ignition Gateway web
+    # application - the administration home page. A link promising an
+    # operator screen with gauges and trends and then opening a config
+    # console is the kind of gap a viewer notices immediately. The live
+    # process data is on Config / OPC UA / Devices, and on the Grafana
+    # dashboard. Building an operator HMI is a project in its own right.
+    text: Ignition Gateway
     href: https://ignition.apps.cluster.example.com
     icon: ignition.svg
     enabled: true

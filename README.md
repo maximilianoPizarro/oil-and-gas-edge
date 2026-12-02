@@ -35,9 +35,11 @@ Developer Hub -- catalog graph + Topology --> every component above
 | `compressor-station` | Midstream compression | suction pressure, discharge pressure, vibration |
 | `pipeline-segment` | Pipeline segment | line pressure, temperature, leak indicator |
 
-The control room registers all three simulators. Each edge gateway registers only its own, with the same name. The kiosk VM (`hmi-kiosk`, 2 vCPU / 4 GiB) is the operator's Firefox. It does not run Ignition and it does not join the Gateway Network.
+The control room registers all three simulators. Each edge gateway registers only its own, with the same name. The kiosk VM (`hmi-kiosk`, 2 vCPU / 4 GiB) is the operator's Firefox, pointed at the Gateway. It does not run Ignition and it does not join the Gateway Network.
 
 Keycloak only opens the public door. The Ignition console that lists Gateway Network connections still asks for its own user `admin` (Secret `control-room-gateway-admin-password`). This pattern does not federate the realm into Ignition.
+
+There is no Perspective project here, so `data/projects` is empty and the URL lands on the Ignition Gateway web application rather than an operator screen. Live process data is on **Config / OPC UA / Devices**, and on the Grafana dashboard. An operator HMI is a project in its own right and deliberately out of scope.
 
 ### Logins
 
@@ -50,7 +52,7 @@ the guest password on the field VMs, which is a lab credential and is meant to b
 | GitOps | `openshift-gitops-server-openshift-gitops.<domain>` | `admin` | Secret `openshift-gitops/openshift-gitops-cluster`, key `admin.password` |
 | Keycloak admin | `sso.<domain>/admin` | `temp-admin` | Secret `keycloak/keycloak-initial-admin` — this is the **master** realm, not `oilgas` |
 | Realm `oilgas` | `sso.<domain>/realms/oilgas` | `operator` | Secret `keycloak/oilgas-operator` |
-| **Ignition HMI** | `ignition.<domain>` | `operator` | the realm user above |
+| **Ignition Gateway** | `ignition.<domain>` | `operator` | the realm user above |
 | **Ignition console** | same URL, after the realm login | `admin` | Secret `ignition/control-room-gateway-admin-password` |
 | **Developer Hub** | `developer-hub.<domain>` | `operator` | the same realm user |
 | Grafana | `grafana.<domain>` | — | none needed: anonymous `Viewer` is on |

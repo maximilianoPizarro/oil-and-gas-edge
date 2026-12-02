@@ -1,7 +1,7 @@
 # HMI Kiosk
 
-A Firefox virtual machine in `oilgas-edge`, pointed at the control-room HMI. It
-is what a wall-mounted screen in a control room would be.
+A Firefox virtual machine in `oilgas-edge`, pointed at the control-room Gateway.
+It is what a wall-mounted screen in a control room would be.
 
 ## What it is not
 

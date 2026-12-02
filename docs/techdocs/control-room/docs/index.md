@@ -1,7 +1,9 @@
 # Control Room Gateway
 
-Ignition 8.3 Standard, a StatefulSet in the `ignition` namespace. It terminates
-the operator HMI and accepts Gateway Network connections from every field site.
+Ignition 8.3 Standard, a StatefulSet in the `ignition` namespace. It serves the
+Gateway web application and accepts Gateway Network connections from every field
+site. There is no Perspective project in this pattern, so live process data is
+read from Config / OPC UA / Devices rather than an operator screen.
 
 ## What it exposes
 
