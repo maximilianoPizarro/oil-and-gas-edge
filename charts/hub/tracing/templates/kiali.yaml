@@ -44,6 +44,16 @@ spec:
         type: bearer
         use_kiali_token: true
         ca_file: {{ .Values.monitoring.serviceCAPath | quote }}
+      # The version probe asks for /api/status/buildinfo. The gateway strips
+      # the tenant prefix before forwarding, and Tempo serves that path at
+      # /status/buildinfo, so the probe 404s — and a failed probe makes
+      # Kiali treat tracing as unavailable and show nothing, even though the
+      # trace queries themselves would have worked.
+      disable_version_check: true
+      # Which tenant Kiali is reading. The gateway already routes by the
+      # tenant in the path; this keeps the header consistent with it.
+      tempo_config:
+        org_id: {{ .Values.tempo.multitenancy.tenantName | quote }}
       {{- else }}
       internal_url: http://{{ .Values.tempo.service }}:{{ .Values.tempo.queryPort }}
       {{- end }}

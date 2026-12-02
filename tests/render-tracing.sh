@@ -72,6 +72,11 @@ fi
 test "$(printf '%s\n' "$plug" | grep -c 'service-ca.crt')" -eq 3
 # An unset path renders an empty ca_file, which Kiali accepts in silence and
 # then fails every read against.
+# The version probe asks Tempo for a path the gateway does not expose after
+# stripping the tenant prefix, and a failed probe makes Kiali treat tracing
+# as unavailable and show nothing at all.
+printf '%s\n' "$plug" | grep -q 'disable_version_check: true'
+printf '%s\n' "$plug" | grep -q 'org_id: "oilgas"'
 if printf '%s\n' "$plug" | grep -qE '^ *ca_file: *$'; then
   echo "ca_file rendered empty" >&2
   exit 1
